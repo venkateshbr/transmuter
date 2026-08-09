@@ -451,7 +451,7 @@ export class App {
     if (this.isPlatformAdmin()) {
       return [
         { label: 'Platform', path: '/platform', icon: 'admin_panel_settings' },
-        { label: 'User Guides', path: '/guides', icon: 'menu_book' },
+        { label: 'User Guides', path: '/platform/guides', icon: 'menu_book' },
       ];
     }
     const dashboardChildren = this.dashboardNavChildren();
@@ -486,7 +486,6 @@ export class App {
       },
       ...primaryConfigured,
       { label: 'People',           path: '/people',             icon: 'users' },
-      { label: 'User Guides',      path: '/guides',             icon: 'menu_book' },
     ].filter(item => item.path !== '/people' || this.auth.hasPermission('users.manage'));
   }
 

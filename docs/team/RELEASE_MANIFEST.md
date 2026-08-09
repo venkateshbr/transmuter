@@ -36,6 +36,195 @@ Deployment note:
 
 ## Current Release Entries
 
+### 2026-08-09 - Platform Design and Traceability Guide
+
+Status: deployed to development; source, API, UI, security, and real browser
+acceptance complete; production pending explicit founder approval
+
+GitHub tracking:
+
+- Feature issue `#513`; stacked PR `#515` based on
+  `fix/506-complete-tenant-deletion`.
+- Runtime/documentation commit `50add5c`; deployment-bundle corrections
+  `4d509a3` and `ad06adc`.
+- AI action-ledger schema drift is separated into issue `#514` and was not
+  applied as part of this documentation feature.
+
+Delivered scope:
+
+- Published a fourth platform-admin-only guide in a separate **Design**
+  collection. It traces business capability → Angular UI → authenticated API →
+  service/repository logic → PostgreSQL tables/RLS → integrations, deployment,
+  and acceptance impact.
+- The reviewed inventory covers 54 feature components, 308 API operations in 26
+  routers, 37 services, 19 repositories, 55 canonical migrations, and every
+  current/canonical database table.
+- Refreshed stale system, dashboard/navigation, SaaS onboarding, AI/Hermes,
+  financial, shared-cost, bankable-plan, and runbook architecture documents; an
+  architecture-guide audit now classifies living contracts versus historical
+  plans.
+- The audit found `ai_copilot_actions` declared in a canonical migration and
+  used by `AIService` but absent from both deployed schemas. The guide states the
+  gap explicitly instead of presenting canonical source and deployed state as
+  identical.
+- Corrected the legacy VPS fallback so it stages `docs/` required by the API
+  image and parses Hostinger dotenv environments as data rather than shell code.
+
+Validation:
+
+- Platform-guide renderer tests passed `7/7`; focused authenticated guide route
+  and role tests passed `3/3`; Ruff lint and format checks passed.
+- Platform-guide Angular tests passed `2/2`; Angular production build passed.
+- Read-only live inventory confirmed 82 development and 78 production base
+  tables, with `ai_copilot_actions` absent from both. No schema or tenant data
+  was changed.
+- Authenticated deployed API validation returned four guides across the
+  Administration, Users, and Design collections and rendered the API, database,
+  and formula-dependency sections.
+- Real Playwright acceptance passed all three scenarios: all four guide pages;
+  search, collection filters, deep links, dark theme, and mobile layout; and
+  anonymous/tenant-role denial. There were zero page errors and zero HTTP 5xx
+  responses. Evidence: `scratch/issue-513/platform-guides-current.json`.
+
+Development deployment:
+
+- Environment: `https://transmuter-dev.ishirock.tech`.
+- Hostinger action `108466317` reported success but its build log showed the
+  private GitHub clone failed, leaving the prior containers in place.
+- The documented VPS-local fallback staged exact commit `ad06adc`, preserved the
+  existing dev environment and named/external volumes, built the API/web images,
+  and recreated the dev containers. Public health and authenticated API/browser
+  checks passed.
+- No schema file was applied.
+
+Production validation:
+
+- Not run. Production code and schema remain unchanged and must not be promoted
+  without explicit founder instruction.
+
+### 2026-08-09 - Atomic Complete Tenant Deletion
+
+Status: deployed to development; database, API, security, and real browser
+acceptance complete; production pending explicit founder approval
+
+GitHub tracking:
+
+- Parent issue `#506`; requirements `#507`; architecture `#508`; Prahari review
+  `#509`; Aksha acceptance `#510`; Sthira deployment `#511`.
+- Stacked PR `#512` based on `feat/500-platform-admin-guides`.
+- Runtime, schema, UI, test, and guide commit: `93ec17d`.
+
+Runtime and schema changes:
+
+- Replaced the stale, sequential platform deletion list with one atomic
+  organization aggregate-root deletion in PostgreSQL.
+- Migration `20260809000001_atomic_tenant_deletion.sql` gives every true
+  tenant-owned base table a direct `tenant_id → organizations(id) ON DELETE
+  CASCADE` boundary while preserving the dependency-aware RESTRICT constraints
+  used by standalone financial-metric deletion.
+- Deletion preview discovers all tenant tables from the live schema and groups
+  them for the platform UI. Unknown future tables are surfaced as **Other**.
+- Supabase Auth cleanup runs after the database commit and reports a distinct
+  incomplete-cleanup state without exposing provider error details or PII.
+- The Administration Guide documents deletion scope, exact-slug confirmation,
+  transaction semantics, Auth follow-up, and Microsoft/Stripe provider
+  boundaries with a worked example.
+
+Validation:
+
+- Focused migration, service, route, and security tests passed `9/9`; Ruff and
+  the Angular production build passed.
+- The broader API developer suite passed `608` tests; its remaining tests need
+  configured real-environment credentials/services and failed or skipped for
+  that known harness dependency, not this deletion path.
+- An isolated PostgreSQL 15 test reproduced the restrictive formula dependency
+  chain, applied the migration, deleted the synthetic tenant, and preserved a
+  control tenant.
+- The live pre-migration read-only audit found `81` tables with `tenant_id`, `80`
+  true tenant tables after excluding global platform price configuration, `57`
+  without a direct cascade boundary, and zero orphan tenant rows.
+- Real deployed acceptance seeded a new disposable tenant with 10 initiatives
+  plus financial, shared-cost, governance, schedule, KPI, risk, action, meeting,
+  and dashboard data. The platform UI inventoried all `80` tenant tables (`55`
+  non-empty), rejected a wrong confirmation slug, completed deletion with zero
+  HTTP 5xx responses, and removed its Auth user.
+- Direct post-delete database verification found zero rows for the disposable
+  tenant across every tenant table, no organization row, no Auth row, and zero
+  tenant tables without the cascade invariant. Both `ishirock` and
+  `qa-e2e-20260712-acme-global-manufacturing` remained present.
+
+Development deployment:
+
+- Environment: `https://transmuter-dev.ishirock.tech`.
+- Schema applied only to `transmuter_dev`:
+  `supabase/migrations/20260809000001_atomic_tenant_deletion.sql`.
+- The guarded remote rollout stopped at its private-GitHub raw-source preflight
+  before changing runtime state. The documented VPS-local fallback then stopped
+  only `transmuter-dev-hostinger`, applied the migration offline, rebuilt the
+  exact pushed API/web sources, and recreated API, web, and Hermes containers.
+- Public dev validation and exact non-empty source-hash checks passed.
+
+Production validation:
+
+- Not run. Production code and schema remain unchanged and must not be promoted
+  without an explicit founder instruction.
+
+### 2026-08-09 - Platform-Administrator-Only User Guides
+
+Status: deployed to development; API, security, build, and browser acceptance complete; production pending explicit founder approval
+
+GitHub tracking:
+
+- Parent issue `#500`; Prahari review `#501`; Aksha acceptance `#502`; Sthira
+  deployment `#503`; stacked PR `#504` based on
+  `feat/491-tenant-owned-metric-catalog`.
+- Hostinger Docker API redeploy regression follow-up: `#505`.
+- Runtime implementation commit: `c3589bb`.
+- Deployed source-rebuild commit: `168cb61`.
+
+Runtime and documentation changes:
+
+- Removed User Guides from tenant navigation and removed the authenticated
+  `/guides` Angular routes.
+- Removed the general `/api/guides` API and retained the three consolidated
+  guides only under platform-admin-authorized `/platform/guides` UI and API
+  routes.
+- Rewrote internal guide links to the platform route and preserved direct-link,
+  search, category-filter, dark-theme, and mobile behavior.
+- Expanded the Administration Guide with Microsoft Entra app registration, the
+  exact OAuth callback, the seven exact OAuth/Graph scopes, consent, protected
+  runtime variables, organizer connection, invite/transcript validation,
+  reconnect/rotation, and troubleshooting steps with an ACME example.
+
+Validation:
+
+- Focused API, authorization, and security tests passed `54/54`; the guide
+  renderer/documentation suite passed `6/6`.
+- Focused Angular tests passed `17/17`; Ruff, TypeScript, OpenAPI surface checks,
+  Docker Compose validation, and the Angular production build passed.
+- Deployed Playwright passed the platform guide library, all three rendered
+  sources, search/filter/deep-link/theme/mobile behavior, tenant navigation
+  removal, direct-route denial, platform API `403`, and removed general API
+  `404` scenarios.
+
+Development deployment:
+
+- Environment: `https://transmuter-dev.ishirock.tech`.
+- Schema: unchanged; no SQL was applied.
+- Hostinger's experimental Docker API accepted actions `108439584`,
+  `108439649`, `108439697`, and `108440837` without replacing the existing
+  locally tagged source images. The documented VPS-local fallback then staged
+  exact commit `168cb61`, rebuilt API/web without cache, and recreated the
+  existing dev Compose project while preserving runtime environment, named
+  volumes, and the external database.
+- API, web, and Hermes containers are healthy and public validation passed.
+- Production was not changed.
+
+Production validation:
+
+- Not run. Production remains unchanged and must not be promoted without an
+  explicit founder instruction.
+
 ### 2026-08-08 - Tenant-Owned Canonical Financial Metric Catalogue
 
 Status: deployed to development; database, API, security, and browser acceptance complete; production pending explicit founder approval

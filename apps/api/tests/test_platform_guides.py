@@ -20,6 +20,7 @@ def test_published_guide_manifest_contains_only_consolidated_guides() -> None:
         "user-guides/transmuter-administration-guide.md",
         "user-guides/transmuter-user-operations-guide.md",
         "user-guides/transmuter-dashboard-reporting-guide.md",
+        "user-guides/transmuter-platform-design-guide.md",
     }
 
     assert published_paths == canonical_paths
@@ -29,10 +30,24 @@ def test_guide_renderer_formats_tables_and_rewrites_internal_guide_links() -> No
     guide = get_platform_guide("administration")
 
     assert guide is not None
-    assert guide["reviewed_at"] == "2026-08-08"
+    assert guide["reviewed_at"] == "2026-08-09"
     assert "<table>" in guide["html"]
-    assert 'href="/guides/user-operations"' in guide["html"]
+    assert 'href="/platform/guides/user-operations"' in guide["html"]
     assert "<script" not in guide["html"].lower()
+
+
+def test_administration_guide_documents_microsoft_365_connector_setup() -> None:
+    guide = get_platform_guide("administration")
+
+    assert guide is not None
+    html = guide["html"]
+    assert "meeting-integrations/microsoft/oauth/callback" in html
+    assert "Calendars.ReadWrite" in html
+    assert "OnlineMeetings.Read" in html
+    assert "OnlineMeetingTranscript.Read.All" in html
+    assert "MICROSOFT_GRAPH_CLIENT_SECRET" in html
+    assert "ENCRYPTION_KEY" in html
+    assert "Sync from Microsoft" in html
 
 
 def test_dashboard_guide_explains_layouts_bankable_plan_and_locked_waterline() -> None:
@@ -50,7 +65,7 @@ def test_dashboard_guide_explains_layouts_bankable_plan_and_locked_waterline() -
 def test_published_guide_listing_has_unique_slugs_and_useful_metadata() -> None:
     items = list_platform_guides()
 
-    assert len(items) == 3
+    assert len(items) == 4
     assert len({item["slug"] for item in items}) == len(items)
     assert all(item["title"] and item["summary"] and item["category"] for item in items)
     assert all(item["reviewed_at"] for item in items)
@@ -58,5 +73,20 @@ def test_published_guide_listing_has_unique_slugs_and_useful_metadata() -> None:
         "administration",
         "user-operations",
         "dashboards-reporting",
+        "platform-design",
     }
     assert get_platform_guide("../README") is None
+
+
+def test_platform_design_guide_traces_all_implementation_layers() -> None:
+    guide = get_platform_guide("platform-design")
+
+    assert guide is not None
+    assert guide["category"] == "Design"
+    assert guide["reviewed_at"] == "2026-08-09"
+    html = guide["html"]
+    assert "Business feature" in html
+    assert "API module catalogue" in html
+    assert "Database catalogue" in html
+    assert "financial_metric_formula_dependencies" in html
+    assert "tenant deletion" in html.lower()

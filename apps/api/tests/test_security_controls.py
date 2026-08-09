@@ -22,7 +22,7 @@ from app.domain.initiatives import InitiativeCreate
 from app.main import _login_attempts, app
 from app.repositories.audit import AuditRepository
 from app.routers.auth import _mint_token
-from app.routers.platform import TENANT_DELETE_TABLES
+from app.services.platform_tenant_deletion import TENANT_OBJECT_GROUPS
 
 client = TestClient(app)
 AUTHORIZATION_KEY = "transmuter_authorization_public"
@@ -1144,20 +1144,23 @@ def test_financial_engine_consolidation_migration_is_dirty_rollup_tolerant() -> 
     assert "ELSE NULL" in migration
 
 
-def test_platform_tenant_delete_preview_includes_annual_baselines() -> None:
-    assert "financial_initiative_annual_baselines" in TENANT_DELETE_TABLES
-    assert "financial_tenant_annual_baselines" in TENANT_DELETE_TABLES
-    metric_index = TENANT_DELETE_TABLES.index("financial_metric_definitions")
-    for dependency_table in (
+def test_platform_tenant_delete_preview_groups_complete_financial_data() -> None:
+    financial_tables = TENANT_OBJECT_GROUPS["financials"]
+    for tenant_table in (
+        "financial_initiative_annual_baselines",
+        "financial_tenant_annual_baselines",
         "financial_metric_formula_dependencies",
         "financial_bridge_metric_memberships",
-        "financial_bridge_rows",
-        "initiative_financial_selections",
-        "financial_config_items",
-        "shared_cost_allocations",
-        "shared_cost_allocation_rules",
+        "financial_benefit_line_validation_events",
+        "financial_attribute_definitions",
+        "shared_cost_allocation_audit_events",
+        "shared_cost_allocation_exceptions",
+        "shared_cost_allocation_targets",
+        "shared_cost_allocation_weights",
+        "shared_cost_pool_periods",
+        "shared_cost_reporting_settings",
     ):
-        assert TENANT_DELETE_TABLES.index(dependency_table) < metric_index
+        assert tenant_table in financial_tables
 
 
 def test_custom_tag_migration_removes_legacy_fixed_tag_constraint() -> None:

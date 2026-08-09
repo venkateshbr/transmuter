@@ -44,16 +44,6 @@ export const routes: Routes = [
     canActivate: [authGuard],
     children: [
       {
-        path: 'guides/:slug',
-        loadComponent: () =>
-          import('./features/platform-guides/platform-guides.component').then(m => m.PlatformGuidesComponent),
-      },
-      {
-        path: 'guides',
-        loadComponent: () =>
-          import('./features/platform-guides/platform-guides.component').then(m => m.PlatformGuidesComponent),
-      },
-      {
         path: 'platform/guides/:slug',
         canActivate: [authGuard],
         data: { roles: ['platform_admin'] },
