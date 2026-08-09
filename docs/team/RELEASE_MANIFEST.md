@@ -36,6 +36,72 @@ Deployment note:
 
 ## Current Release Entries
 
+### 2026-08-09 - Platform Design and Traceability Guide
+
+Status: deployed to development; source, API, UI, security, and real browser
+acceptance complete; production pending explicit founder approval
+
+GitHub tracking:
+
+- Feature issue `#513`; stacked PR `#515` based on
+  `fix/506-complete-tenant-deletion`.
+- Runtime/documentation commit `50add5c`; deployment-bundle corrections
+  `4d509a3` and `ad06adc`.
+- AI action-ledger schema drift is separated into issue `#514` and was not
+  applied as part of this documentation feature.
+
+Delivered scope:
+
+- Published a fourth platform-admin-only guide in a separate **Design**
+  collection. It traces business capability → Angular UI → authenticated API →
+  service/repository logic → PostgreSQL tables/RLS → integrations, deployment,
+  and acceptance impact.
+- The reviewed inventory covers 54 feature components, 308 API operations in 26
+  routers, 37 services, 19 repositories, 55 canonical migrations, and every
+  current/canonical database table.
+- Refreshed stale system, dashboard/navigation, SaaS onboarding, AI/Hermes,
+  financial, shared-cost, bankable-plan, and runbook architecture documents; an
+  architecture-guide audit now classifies living contracts versus historical
+  plans.
+- The audit found `ai_copilot_actions` declared in a canonical migration and
+  used by `AIService` but absent from both deployed schemas. The guide states the
+  gap explicitly instead of presenting canonical source and deployed state as
+  identical.
+- Corrected the legacy VPS fallback so it stages `docs/` required by the API
+  image and parses Hostinger dotenv environments as data rather than shell code.
+
+Validation:
+
+- Platform-guide renderer tests passed `7/7`; focused authenticated guide route
+  and role tests passed `3/3`; Ruff lint and format checks passed.
+- Platform-guide Angular tests passed `2/2`; Angular production build passed.
+- Read-only live inventory confirmed 82 development and 78 production base
+  tables, with `ai_copilot_actions` absent from both. No schema or tenant data
+  was changed.
+- Authenticated deployed API validation returned four guides across the
+  Administration, Users, and Design collections and rendered the API, database,
+  and formula-dependency sections.
+- Real Playwright acceptance passed all three scenarios: all four guide pages;
+  search, collection filters, deep links, dark theme, and mobile layout; and
+  anonymous/tenant-role denial. There were zero page errors and zero HTTP 5xx
+  responses. Evidence: `scratch/issue-513/platform-guides-current.json`.
+
+Development deployment:
+
+- Environment: `https://transmuter-dev.ishirock.tech`.
+- Hostinger action `108466317` reported success but its build log showed the
+  private GitHub clone failed, leaving the prior containers in place.
+- The documented VPS-local fallback staged exact commit `ad06adc`, preserved the
+  existing dev environment and named/external volumes, built the API/web images,
+  and recreated the dev containers. Public health and authenticated API/browser
+  checks passed.
+- No schema file was applied.
+
+Production validation:
+
+- Not run. Production code and schema remain unchanged and must not be promoted
+  without explicit founder instruction.
+
 ### 2026-08-09 - Atomic Complete Tenant Deletion
 
 Status: deployed to development; database, API, security, and real browser

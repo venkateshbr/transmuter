@@ -9,6 +9,8 @@ const platformCredentials = JSON.parse(
 const localCredentials = JSON.parse(readFileSync(resolve(repo, 'credentials.json'), 'utf8'));
 const tenantCredentials = localCredentials.five_tenant_fixture;
 const tenantAdmin = localCredentials.runbook_e2e.users.acme_tenant_admin;
+const platformAccessToken = process.env.PLATFORM_ADMIN_ACCESS_TOKEN;
+const tenantAccessToken = process.env.TENANT_ADMIN_ACCESS_TOKEN;
 const baseUrl = tenantCredentials.base_url;
 const deployedCommit = process.env.TRANSMUTER_DEPLOYED_COMMIT;
 if (
@@ -40,6 +42,16 @@ async function login(page, email, password, expectedPath) {
   await page.waitForURL(url => url.pathname === expectedPath, { timeout: 30_000 });
 }
 
+async function loginOrUseToken(page, email, password, expectedPath, accessToken) {
+  if (accessToken) {
+    await page.addInitScript(token => localStorage.setItem('access_token', token), accessToken);
+    await page.goto(`${baseUrl}${expectedPath}`);
+    await page.waitForURL(url => url.pathname === expectedPath, { timeout: 30_000 });
+    return;
+  }
+  await login(page, email, password, expectedPath);
+}
+
 async function scenario(name, work) {
   const startedAt = Date.now();
   try {
@@ -63,7 +75,13 @@ test('published guides and current platform capabilities', async ({ browser }) =
   try {
 
   await scenario('Platform-admin guide library and all published sources', async () => {
-    await login(platformPage, platformCredentials.email, platformCredentials.password, '/platform');
+    await loginOrUseToken(
+      platformPage,
+      platformCredentials.email,
+      platformCredentials.password,
+      '/platform',
+      platformAccessToken,
+    );
     await expect(platformPage.getByRole('link', { name: 'User Guides' })).toBeVisible();
     await platformPage.getByRole('link', { name: 'User Guides' }).click();
     await platformPage.waitForURL(/\/platform\/guides/);
@@ -107,11 +125,12 @@ test('published guides and current platform capabilities', async ({ browser }) =
     await anonymousPage.waitForURL(/\/auth\/login/);
     const tenantContext = await browser.newContext();
     const tenantPage = await tenantContext.newPage();
-    await login(
+    await loginOrUseToken(
       tenantPage,
       tenantAdmin.email,
       tenantAdmin.password,
       '/dashboard',
+      tenantAccessToken,
     );
     await expect(tenantPage.getByRole('link', { name: 'User Guides' })).toHaveCount(0);
     await tenantPage.goto(`${baseUrl}/platform/guides`);
