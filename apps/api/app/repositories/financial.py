@@ -8,14 +8,11 @@ from uuid import UUID, uuid4
 
 from supabase import Client
 
-_OPTIONAL_ENTRY_COLUMNS = {
-    "cogs_base",
-    "cogs_high",
-    "cogs_actual",
-    "cogs_pct_base",
-    "cogs_pct_high",
-    "cogs_pct_actual",
-}
+from app.domain.financial_semantics import (
+    FinancialSemanticConfigurationError,
+    definitions_by_semantic_role,
+    project_financial_entries,
+)
 
 
 class FinancialRepository:
@@ -44,23 +41,13 @@ class FinancialRepository:
     # ── Financial Entries ─────────────────────────────────────────────────────
 
     def get_entries(self, initiative_id: str) -> list[dict]:  # type: ignore[type-arg]
-        """Return all financial_entries rows for an initiative, ordered by year/quarter."""
-        try:
-            result = (
-                self._c.table("financial_entries")
-                .select("*")
-                .eq("tenant_id", self._tid)
-                .eq("initiative_id", initiative_id)
-                .order("year")
-                .order("quarter")
-                .order("month")
-                .execute()
-            )
-            return result.data or []
-        except Exception as exc:
-            if self._is_missing_table(exc, "financial_entries"):
-                return []
-            raise
+        """Return the established grid shape projected from the clean financial model."""
+        return project_financial_entries(
+            self.list_configurable_metric_values(initiative_id),
+            self.list_metric_definitions(),
+            self.list_financial_scenarios(),
+            initiative_ids={initiative_id},
+        )
 
     def get_initiative_period(self, initiative_id: str) -> dict | None:  # type: ignore[type-arg]
         result = (
@@ -78,28 +65,9 @@ class FinancialRepository:
         return self.upsert_entries_batch(initiative_id, [data])[0]
 
     def upsert_entries_batch(self, initiative_id: str, rows: list[dict]) -> list[dict]:  # type: ignore[type-arg]
-        """Upsert multiple financial entries at once."""
-        try:
-            saved = []
-            for row in rows:
-                row["tenant_id"] = self._tid
-                row["initiative_id"] = initiative_id
-                existing_rows = self._find_financial_entries(initiative_id, row)
-                if existing_rows:
-                    row["updated_at"] = datetime.now(UTC).isoformat()
-                    result = None
-                    for existing in existing_rows:
-                        result = self._write_financial_entry(row, existing["id"])
-                else:
-                    row["id"] = str(uuid4())
-                    result = self._write_financial_entry(row)
-                if result.data:
-                    saved.append(result.data[0])
-            return saved
-        except Exception as exc:
-            if self._is_missing_table(exc, "financial_entries"):
-                return []
-            raise
+        """Translate the compatibility grid into clean semantic metric values."""
+        self._upsert_metric_values_from_legacy_entries(initiative_id, rows)
+        return self.get_entries(initiative_id)
 
     # ── Cost Lines ────────────────────────────────────────────────────────────
 
@@ -1523,13 +1491,12 @@ class FinancialRepository:
     # ── Portfolio aggregation ─────────────────────────────────────────────────
 
     def get_all_entries(self) -> list[dict]:  # type: ignore[type-arg]
-        """Return all financial_entries for the tenant (portfolio-level)."""
-        try:
-            return self._select_tenant_pages("financial_entries")
-        except Exception as exc:
-            if self._is_missing_table(exc, "financial_entries"):
-                return []
-            raise
+        """Return portfolio grid projections from the clean financial model."""
+        return project_financial_entries(
+            self.get_all_metric_values(),
+            self.list_metric_definitions(),
+            self.list_financial_scenarios(),
+        )
 
     def get_all_cost_lines(self) -> list[dict]:  # type: ignore[type-arg]
         """Return all cost lines for the tenant (portfolio-level)."""
@@ -1630,41 +1597,6 @@ class FinancialRepository:
             .execute()
         )
 
-    def _find_financial_entries(self, initiative_id: str, row: dict) -> list[dict]:  # type: ignore[type-arg]
-        query = (
-            self._c.table("financial_entries")
-            .select("id")
-            .eq("tenant_id", self._tid)
-            .eq("initiative_id", initiative_id)
-            .eq("year", row["year"])
-        )
-        query = self._match_period(query, row)
-        result = query.execute()
-        return result.data or []
-
-    def _write_financial_entry(self, row: dict, row_id: str | None = None):  # type: ignore[no-untyped-def,type-arg]
-        try:
-            return self._execute_financial_entry_write(row, row_id)
-        except Exception as exc:
-            text = str(exc)
-            if "Could not find the" not in text or "financial_entries" not in text:
-                raise
-            trimmed = {
-                key: value for key, value in row.items() if key not in _OPTIONAL_ENTRY_COLUMNS
-            }
-            return self._execute_financial_entry_write(trimmed, row_id)
-
-    def _execute_financial_entry_write(self, row: dict, row_id: str | None = None):  # type: ignore[no-untyped-def,type-arg]
-        if row_id:
-            return (
-                self._c.table("financial_entries")
-                .update(row)
-                .eq("tenant_id", self._tid)
-                .eq("id", row_id)
-                .execute()
-            )
-        return self._c.table("financial_entries").insert(row).execute()
-
     def _find_cost_lines(self, initiative_id: str, row: dict) -> list[dict]:  # type: ignore[type-arg]
         query = (
             self._c.table("financial_cost_lines")
@@ -1732,17 +1664,29 @@ class FinancialRepository:
         initiative_id: str,
         rows: list[dict],
     ) -> list[dict]:  # type: ignore[type-arg]
-        definitions = {row["key"]: row["id"] for row in self.list_metric_definitions()}
+        definitions = {
+            role: row["id"]
+            for role, row in definitions_by_semantic_role(self.list_metric_definitions()).items()
+        }
         scenarios = {row["key"]: row["id"] for row in self.list_financial_scenarios()}
+        missing_roles = {"revenue_uplift", "gross_profit_uplift"} - set(definitions)
+        missing_scenarios = {"plan_base", "plan_high", "actual"} - set(scenarios)
+        if missing_roles or missing_scenarios:
+            missing = sorted([*missing_roles, *missing_scenarios])
+            raise FinancialSemanticConfigurationError(
+                f"Financial grid requires configured semantic roles/scenarios: {', '.join(missing)}."
+            )
         metric_field_map = {
             "revenue_uplift": (
                 "revenue_uplift_base",
                 "revenue_uplift_high",
                 "revenue_uplift_actual",
             ),
-            "gross_margin": ("gross_margin_base", "gross_margin_high", "gross_margin_actual"),
-            "gm_uplift": ("gm_uplift_base", "gm_uplift_high", "gm_uplift_actual"),
-            "cogs": ("cogs_base", "cogs_high", "cogs_actual"),
+            "gross_profit_uplift": (
+                "gm_uplift_base",
+                "gm_uplift_high",
+                "gm_uplift_actual",
+            ),
         }
         scenario_keys = ("plan_base", "plan_high", "actual")
         payload: list[dict] = []
@@ -1753,12 +1697,12 @@ class FinancialRepository:
                 scenario_id = scenarios.get(scenario_key)
                 if not scenario_id:
                     continue
-                for metric_key, field_names in metric_field_map.items():
+                for semantic_role, field_names in metric_field_map.items():
                     field_name = field_names[scenario_keys.index(scenario_key)]
                     value = row.get(field_name)
                     if value is None:
                         continue
-                    metric_definition_id = definitions.get(metric_key)
+                    metric_definition_id = definitions.get(semantic_role)
                     if not metric_definition_id:
                         continue
                     payload.append(

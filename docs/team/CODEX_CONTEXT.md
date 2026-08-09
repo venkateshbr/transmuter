@@ -10,7 +10,8 @@ replace them.
 
 - First release snapshot is committed as `3ab8dcb` and tagged `v0.1.0`.
 - Dashboard value matrix work is committed after the release tag as `9015e86`.
-- Latest release tag is `v1.1.0` at commit `3627311`.
+- Latest release tag is `v1.3.0` at commit `66232af`. It is the clean baseline
+  created before functional remediation issue `#516` and PR `#525`.
 - Pre-dashboard-reorganization baseline is tagged and published as `v1.2.0` at
   commit `37f09dac88262478ec20217ee60a7abc052e0c38`. Dashboard improvements are
   developed on `feat/462-dashboard-improvements` under umbrella issue `#462`.
@@ -23,8 +24,10 @@ replace them.
   and web image `transmuter-web:hostinger`.
 - Hostinger dev Docker project uses API image `transmuter-api:hostinger-dev`
   and web image `transmuter-web:hostinger-dev`.
-- Current deployed application commit is `ad06adc` in dev and `4860a8a` in
-  production. Dev includes the Dashboard/Operations reorganization, the
+- Current functional application commit is `c2f54e9` in development and
+  `4860a8a` in production. Development is the only environment authorized for
+  issue `#516`; production must remain unchanged until the founder explicitly
+  requests promotion. Dev includes the Dashboard/Operations reorganization, the
   dependency-aware Roadmap Explorer Gantt, the three-discipline operating
   navigation, dependency-aware financial metric deletion, and the tenant-owned
   `financial-v2` starter metric catalogue. Dev now also limits the consolidated
@@ -40,6 +43,18 @@ replace them.
   sequential strategic-parameter persistence fix from issue `#422`, plus the
   earlier Microsoft Graph isolation controls. Production promotion completed
   on `2026-07-16` after the two required migrations were applied offline.
+- Functional remediation is deployed to development under PR `#525`. The
+  `ai_copilot_actions` migration is applied only to `transmuter_dev`; the API
+  now supports tenant-scoped cancellation and atomic, exactly-once confirmation.
+  Active finance paths project from the clean metric-value model without
+  querying removed `financial_entries`, required semantic-role gaps are visible,
+  Control Tower arithmetic is backend authoritative, meeting-minutes claims are
+  grounded to safe transcript segments, pipeline ordering/pagination/archive
+  states are deterministic, and dashboard/Roadmap interactions expose explicit
+  accessible state. Public real API and browser acceptance passed. The normal
+  Hostinger Docker Manager retained stale source-built images, so the exact
+  pushed commit was rebuilt through the documented VPS-local fallback while
+  preserving the dev environment and volumes. Production was not touched.
 - The platform-admin-only guide release is deployed at `168cb61`. Hostinger
   Docker API actions `108439584`, `108439649`, `108439697`, and `108440837`
   reported success but retained the existing source-built containers. The

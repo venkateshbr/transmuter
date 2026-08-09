@@ -346,13 +346,24 @@ interface GlobalSearchResult {
                           <p class="text-[10px] font-black uppercase tracking-widest text-[var(--t-accent)]">Confirmation required</p>
                           <p class="mt-1 text-xs font-black text-[var(--t-text-primary)]">{{ action.title }}</p>
                           <p class="mt-1 text-[11px] text-[var(--t-text-secondary)]">{{ action.description }}</p>
-                          <button
-                            type="button"
-                            class="btn-primary mt-3 w-full text-[10px]"
-                            [disabled]="aiLoading() || action.status !== 'draft'"
-                            (click)="confirmAction(action)">
-                            Confirm
-                          </button>
+                          <div class="mt-3 grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              class="btn-primary text-[10px]"
+                              [disabled]="aiLoading() || action.status !== 'draft'"
+                              [attr.aria-label]="'Confirm proposed action ' + action.title"
+                              (click)="confirmAction(action)">
+                              Confirm
+                            </button>
+                            <button
+                              type="button"
+                              class="btn-secondary text-[10px]"
+                              [disabled]="aiLoading() || action.status !== 'draft'"
+                              [attr.aria-label]="'Reject proposed action ' + action.title"
+                              (click)="rejectAction(action)">
+                              Reject
+                            </button>
+                          </div>
                         </div>
                       }
                     </div>
@@ -797,6 +808,33 @@ export class App {
         this.messages.update(msgs => [...msgs, {
           role: 'assistant',
           content: 'I could not confirm that action. Please check your permissions and the target record.',
+          timestamp: new Date(),
+          confidence: 0.4
+        }]);
+        this.aiLoading.set(false);
+      }
+    });
+  }
+
+  protected rejectAction(action: ProposedAction): void {
+    if (this.aiLoading() || action.status !== 'draft') return;
+    this.aiLoading.set(true);
+    this.api.post<any>(`/ai/actions/${action.id}/cancel`, {}).subscribe({
+      next: (res) => {
+        action.status = res.status || 'cancelled';
+        this.messages.update(msgs => [...msgs, {
+          role: 'assistant',
+          content: res.message || 'Action rejected. No changes were made.',
+          timestamp: new Date(),
+          sources: [{ label: 'Rejected action', source_type: action.action_type }],
+          confidence: 1
+        }]);
+        this.aiLoading.set(false);
+      },
+      error: () => {
+        this.messages.update(msgs => [...msgs, {
+          role: 'assistant',
+          content: 'I could not reject that action. It may already have been used or expired.',
           timestamp: new Date(),
           confidence: 0.4
         }]);

@@ -220,6 +220,13 @@ const PIPELINE_SORT_FIELDS = new Set([
         {{ exportError() }}
       </p>
     }
+    @if (loadError()) {
+      <div class="mt-3 border border-[var(--t-red)] bg-[var(--t-surface-raised)] p-4" role="alert">
+        <p class="text-sm font-bold text-[var(--t-red)]">{{ loadError() }}</p>
+        <button type="button" class="btn-secondary mt-3 text-xs" (click)="reload(false)" [disabled]="loading()">Try again</button>
+      </div>
+    }
+    <p class="sr-only" aria-live="polite">{{ statusAnnouncement() }}</p>
   </div>
 
   <!-- PIPELINE -->
@@ -345,6 +352,12 @@ const PIPELINE_SORT_FIELDS = new Set([
                               gap:16px;padding-top:14px;padding-bottom:14px;
                               transition:background 0.15s ease"
                        (click)="toggleRow(item.id)"
+                       (keydown.enter)="toggleRow(item.id)"
+                       (keydown.space)="$event.preventDefault(); toggleRow(item.id)"
+                       role="button"
+                       tabindex="0"
+                       [attr.aria-expanded]="isExpanded(item.id)"
+                       [attr.aria-label]="(isExpanded(item.id) ? 'Collapse ' : 'Expand ') + item.initiative_code + ' ' + item.name"
                        (mouseover)="$event.currentTarget && setRowHover($event, true)"
                        (mouseout)="$event.currentTarget && setRowHover($event, false)">
 
@@ -362,6 +375,7 @@ const PIPELINE_SORT_FIELDS = new Set([
                       </span>
                       <a [routerLink]="['/initiatives', item.id]"
                          (click)="$event.stopPropagation()"
+                         (keydown)="$event.stopPropagation()"
                          class="text-sm font-bold truncate group-hover:text-[var(--t-accent)] transition-colors"
                          style="color:var(--t-text-primary)">
                         {{ item.name }}
@@ -455,6 +469,7 @@ const PIPELINE_SORT_FIELDS = new Set([
                         <div class="flex items-start pt-3">
                           <a [routerLink]="['/initiatives', item.id]"
                              (click)="$event.stopPropagation()"
+                             (keydown)="$event.stopPropagation()"
                              class="text-xs font-semibold flex items-center gap-1"
                              style="color:var(--t-accent)">
                             View detail
@@ -464,7 +479,7 @@ const PIPELINE_SORT_FIELDS = new Set([
                             </svg>
                           </a>
                           @if (canManageInitiatives()) {
-                            <button type="button" class="btn-ghost ml-3 text-[10px]" (click)="$event.stopPropagation(); toggleArchive(item)" [attr.aria-label]="(item.archived_at ? 'Restore ' : 'Archive ') + item.name">{{ item.archived_at ? 'Restore' : 'Archive' }}</button>
+                            <button type="button" class="btn-ghost ml-3 text-[10px]" [disabled]="archiveBusy().has(item.id)" (click)="$event.stopPropagation(); toggleArchive(item)" (keydown)="$event.stopPropagation()" [attr.aria-label]="(item.archived_at ? 'Restore ' : 'Archive ') + item.name">{{ archiveBusy().has(item.id) ? 'Working…' : (item.archived_at ? 'Restore' : 'Archive') }}</button>
                           }
                         </div>
                       </div>
@@ -495,6 +510,9 @@ export class PipelineComponent {
   readonly loading = signal(true);
   readonly exportingCsv = signal(false);
   readonly exportError = signal<string | null>(null);
+  readonly loadError = signal<string | null>(null);
+  readonly statusAnnouncement = signal('');
+  readonly archiveBusy = signal(new Set<string>());
   readonly total = signal(0);
   readonly initiatives = signal<InitiativeItem[]>([]);
   readonly expandedRows = signal(new Set<string>());
@@ -629,11 +647,20 @@ export class PipelineComponent {
     if (this.tagFilter.length) params['tag'] = this.tagFilter.join(',');
 
     this.loading.set(true);
+    this.loadError.set(null);
     this.api
       .get<{ items: InitiativeItem[]; total: number }>('/initiatives', params)
       .subscribe({
-        next: r => { this.initiatives.set(r.items); this.total.set(r.total); this.loading.set(false); },
-        error: () => this.loading.set(false),
+        next: r => {
+          this.initiatives.set(r.items);
+          this.total.set(r.total);
+          this.loading.set(false);
+          this.statusAnnouncement.set(`Loaded page ${this.page} of ${this.totalPages()}, ${r.total} initiatives total.`);
+        },
+        error: () => {
+          this.loadError.set('Initiatives could not be loaded. Your filters and page selection have been preserved.');
+          this.loading.set(false);
+        },
       });
   }
 
@@ -660,8 +687,29 @@ export class PipelineComponent {
   }
 
   toggleArchive(item: InitiativeItem): void {
+    if (this.archiveBusy().has(item.id)) return;
     const action = item.archived_at ? 'restore' : 'archive';
-    this.api.post(`/initiatives/${item.id}/${action}`, {}).subscribe(() => this.reload(false));
+    this.archiveBusy.update(ids => new Set(ids).add(item.id));
+    this.loadError.set(null);
+    this.api.post(`/initiatives/${item.id}/${action}`, {}).subscribe({
+      next: () => {
+        this.archiveBusy.update(ids => {
+          const next = new Set(ids);
+          next.delete(item.id);
+          return next;
+        });
+        this.statusAnnouncement.set(`${item.name} ${action === 'archive' ? 'archived' : 'restored'}.`);
+        this.reload(false);
+      },
+      error: () => {
+        this.archiveBusy.update(ids => {
+          const next = new Set(ids);
+          next.delete(item.id);
+          return next;
+        });
+        this.loadError.set(`${item.name} could not be ${action === 'archive' ? 'archived' : 'restored'}.`);
+      },
+    });
   }
 
   filterGroups(): CompactFilterGroup[] {

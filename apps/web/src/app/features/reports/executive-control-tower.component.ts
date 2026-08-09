@@ -48,6 +48,16 @@ type Persona = 'management' | 'investor' | 'owner';
         </div>
       </header>
 
+      @if (data()?.financial_configuration_errors?.length) {
+        <section class="border border-amber-500/50 bg-amber-500/10 p-5" role="alert">
+          <p class="text-xs font-black uppercase tracking-widest text-amber-700 dark:text-amber-300">Financial configuration needs attention</p>
+          @for (message of data()?.financial_configuration_errors || []; track message) {
+            <p class="mt-2 text-sm font-semibold text-[var(--t-text-primary)]">{{ message }}</p>
+          }
+          <a routerLink="/admin" class="btn-secondary mt-4 inline-flex text-xs">Review financial metrics</a>
+        </section>
+      }
+
       <section class="grid gap-4 md:grid-cols-5">
         @for (card of summaryCards(); track card.label) {
           <div class="border border-[var(--t-border)] bg-[var(--t-surface)] p-5">
@@ -70,7 +80,12 @@ type Persona = 'management' | 'investor' | 'owner';
                 <p class="mt-3 text-xl font-black text-[var(--t-text-primary)]">{{ formatMoney(row.plan) }}</p>
                 @if (showActuals() && row.actual !== null) {
                   <p class="mt-1 text-xs font-bold text-[var(--t-accent)]">Actual {{ formatMoney(row.actual) }}</p>
-                  <p class="mt-1 text-[10px] font-black uppercase tracking-widest" [class.text-emerald-600]="row.variance >= 0" [class.text-red-500]="row.variance < 0">Variance {{ formatMoney(row.variance) }}</p>
+                  <p
+                    class="mt-1 text-[10px] font-black uppercase tracking-widest"
+                    [class.text-emerald-600]="row.varianceStatus === 'favorable'"
+                    [class.text-red-500]="row.varianceStatus === 'adverse'">
+                    Variance {{ formatMoney(row.variance) }}
+                  </p>
                 }
               </div>
             }
@@ -192,12 +207,12 @@ export class ExecutiveControlTowerComponent implements OnInit {
   valueRows = computed(() => {
     const bridge = this.data()?.value_bridge || {};
     return [
-      { label: 'Benefits', plan: bridge.benefits_plan, actual: this.showActuals() ? (bridge.benefits_actual ?? bridge.actual?.benefits_total ?? null) : null, variance: Number(bridge.benefits_actual ?? bridge.actual?.benefits_total ?? bridge.benefits_plan ?? 0) - Number(bridge.benefits_plan ?? 0) },
-      { label: 'Direct Costs', plan: bridge.direct_costs_plan, actual: this.showActuals() ? (bridge.direct_costs_actual ?? bridge.actual?.direct_costs_total ?? null) : null, variance: Number(bridge.direct_costs_actual ?? bridge.actual?.direct_costs_total ?? bridge.direct_costs_plan ?? 0) - Number(bridge.direct_costs_plan ?? 0) },
-      { label: 'Allocated Costs', plan: bridge.allocated_costs_plan, actual: this.showActuals() ? (bridge.allocated_costs_actual ?? bridge.actual?.allocated_costs_total ?? null) : null, variance: Number(bridge.allocated_costs_actual ?? bridge.actual?.allocated_costs_total ?? bridge.allocated_costs_plan ?? 0) - Number(bridge.allocated_costs_plan ?? 0) },
-      { label: 'Burdened Costs', plan: bridge.total_burdened_costs_plan, actual: this.showActuals() ? (bridge.total_burdened_costs_actual ?? bridge.actual?.costs_total ?? null) : null, variance: Number(bridge.total_burdened_costs_actual ?? bridge.actual?.costs_total ?? bridge.total_burdened_costs_plan ?? 0) - Number(bridge.total_burdened_costs_plan ?? 0) },
-      { label: 'Net Before Allocation', plan: bridge.net_before_allocation_plan, actual: this.showActuals() ? (bridge.net_before_allocation_actual ?? bridge.actual?.net_before_allocation ?? null) : null, variance: Number(bridge.net_before_allocation_actual ?? bridge.actual?.net_before_allocation ?? bridge.net_before_allocation_plan ?? 0) - Number(bridge.net_before_allocation_plan ?? 0) },
-      { label: 'Net After Allocation', plan: bridge.net_after_allocation_plan, actual: this.showActuals() ? (bridge.net_after_allocation_actual ?? bridge.actual?.net_after_allocation ?? null) : null, variance: Number(bridge.net_after_allocation_actual ?? bridge.actual?.net_after_allocation ?? bridge.net_after_allocation_plan ?? 0) - Number(bridge.net_after_allocation_plan ?? 0) },
+      { label: 'Benefits', plan: bridge.benefits_plan, actual: this.showActuals() ? bridge.benefits_actual : null, variance: bridge.benefits_variance, varianceStatus: bridge.benefits_variance_status },
+      { label: 'Direct Costs', plan: bridge.direct_costs_plan, actual: this.showActuals() ? bridge.direct_costs_actual : null, variance: bridge.direct_costs_variance, varianceStatus: bridge.direct_costs_variance_status },
+      { label: 'Allocated Costs', plan: bridge.allocated_costs_plan, actual: this.showActuals() ? bridge.allocated_costs_actual : null, variance: bridge.allocated_costs_variance, varianceStatus: bridge.allocated_costs_variance_status },
+      { label: 'Burdened Costs', plan: bridge.total_burdened_costs_plan, actual: this.showActuals() ? bridge.total_burdened_costs_actual : null, variance: bridge.total_burdened_costs_variance, varianceStatus: bridge.total_burdened_costs_variance_status },
+      { label: 'Net Before Allocation', plan: bridge.net_before_allocation_plan, actual: this.showActuals() ? bridge.net_before_allocation_actual : null, variance: bridge.net_before_allocation_variance, varianceStatus: bridge.net_before_allocation_variance_status },
+      { label: 'Net After Allocation', plan: bridge.net_after_allocation_plan, actual: this.showActuals() ? bridge.net_after_allocation_actual : null, variance: bridge.net_after_allocation_variance, varianceStatus: bridge.net_after_allocation_variance_status },
     ];
   });
 

@@ -62,6 +62,16 @@ require_command() {
   fi
 }
 
+file_sha256() {
+  local path="$1"
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "${path}" | awk '{print $1}'
+  else
+    require_command shasum
+    shasum -a 256 "${path}" | awk '{print $1}'
+  fi
+}
+
 fetch_hostinger_project_environment() {
   local project_name="$1"
   local api_token="${HOSTINGER_API_TOKEN:-${HOSTINGER_API_KEY:-}}"
@@ -230,58 +240,6 @@ hostinger_schema_project_logs() {
     | jq -r '.[]? as $service | $service.entries[]? | (($service.service // "") + " " + (.line // ""))'
 }
 
-schema_sql_url() {
-  local sql_file="$1"
-  local sql_abs
-  local sql_rel
-  local commit
-  local remote_url
-  local repo_path
-
-  if [[ -n "${HOSTINGER_SCHEMA_SQL_URL:-}" ]]; then
-    printf '%s' "${HOSTINGER_SCHEMA_SQL_URL}"
-    return
-  fi
-
-  sql_abs="$(cd "$(dirname "${sql_file}")" && pwd)/$(basename "${sql_file}")"
-  case "${sql_abs}" in
-    "${REPO_ROOT}"/*)
-      sql_rel="${sql_abs#"${REPO_ROOT}/"}"
-      ;;
-    *)
-      echo "Hostinger schema job can only fetch SQL files committed under ${REPO_ROOT}; got ${sql_file}." >&2
-      exit 1
-      ;;
-  esac
-
-  if [[ -n "${HOSTINGER_SCHEMA_SQL_BASE_URL:-}" ]]; then
-    printf '%s/%s' "${HOSTINGER_SCHEMA_SQL_BASE_URL%/}" "${sql_rel}"
-    return
-  fi
-
-  require_command git
-  commit="${HOSTINGER_SCHEMA_GIT_REF:-$(git -C "${REPO_ROOT}" rev-parse HEAD)}"
-  remote_url="$(git -C "${REPO_ROOT}" config --get remote.origin.url)"
-  case "${remote_url}" in
-    https://github.com/*)
-      repo_path="${remote_url#https://github.com/}"
-      ;;
-    git@github.com:*)
-      repo_path="${remote_url#git@github.com:}"
-      ;;
-    ssh://git@github.com/*)
-      repo_path="${remote_url#ssh://git@github.com/}"
-      ;;
-    *)
-      echo "Cannot derive a raw GitHub SQL URL from remote.origin.url='${remote_url}'." >&2
-      echo "Set HOSTINGER_SCHEMA_SQL_URL or HOSTINGER_SCHEMA_SQL_BASE_URL." >&2
-      exit 1
-      ;;
-  esac
-  repo_path="${repo_path%.git}"
-  printf 'https://raw.githubusercontent.com/%s/%s/%s' "${repo_path}" "${commit}" "${sql_rel}"
-}
-
 apply_file_with_hostinger_job() {
   local sql_file="$1"
   local sql_name
@@ -290,7 +248,8 @@ apply_file_with_hostinger_job() {
   local vps_id="${HOSTINGER_VPS_ID:-1695814}"
   local network="${HOSTINGER_SCHEMA_DOCKER_NETWORK:-supabase-aethos_default}"
   local project_name
-  local sql_url
+  local sql_payload
+  local sql_sha256
   local compose_content
   local environment
   local response
@@ -305,7 +264,8 @@ apply_file_with_hostinger_job() {
   sql_name="$(basename "${sql_file}")"
   api_token="$(hostinger_api_token)"
   project_name="${HOSTINGER_SCHEMA_PROJECT_NAME:-transmuter-schema-${ENVIRONMENT}-$(date +%Y%m%d%H%M%S)}"
-  sql_url="$(schema_sql_url "${sql_file}")"
+  sql_payload="$(base64 < "${sql_file}" | tr -d '\n')"
+  sql_sha256="$(file_sha256 "${sql_file}")"
   compose_content="$(cat <<YAML
 services:
   schema:
@@ -314,14 +274,16 @@ services:
       - sh
       - -ec
       - |
-        apk add --no-cache ca-certificates curl >/dev/null
-        curl -fsSL "\${MIGRATION_SQL_URL}" -o /tmp/change.sql
+        printf '%s' "\${MIGRATION_SQL_B64}" | base64 -d > /tmp/change.sql
+        actual_sha256="\$(sha256sum /tmp/change.sql | awk '{print \$1}')"
+        test "\$\${actual_sha256}" = "\${MIGRATION_SQL_SHA256}"
         psql "\${SCHEMA_DATABASE_URL}" -v ON_ERROR_STOP=1 --single-transaction -f /tmp/change.sql
         echo TRANSMUTER_SCHEMA_APPLY_OK
     environment:
       SCHEMA_DATABASE_URL: \${SCHEMA_DATABASE_URL:?}
       PGOPTIONS: \${PGOPTIONS:?}
-      MIGRATION_SQL_URL: \${MIGRATION_SQL_URL:?}
+      MIGRATION_SQL_B64: \${MIGRATION_SQL_B64:?}
+      MIGRATION_SQL_SHA256: \${MIGRATION_SQL_SHA256:?}
     networks:
       - supabase
     restart: "no"
@@ -333,14 +295,15 @@ networks:
 YAML
 )"
   environment="$(
-    printf 'SCHEMA_DATABASE_URL=%s\nPGOPTIONS=%s\nMIGRATION_SQL_URL=%s\n' \
+    printf 'SCHEMA_DATABASE_URL=%s\nPGOPTIONS=%s\nMIGRATION_SQL_B64=%s\nMIGRATION_SQL_SHA256=%s\n' \
       "${INTERNAL_SCHEMA_DATABASE_URL}" \
       "${PGOPTIONS_VALUE}" \
-      "${sql_url}"
+      "${sql_payload}" \
+      "${sql_sha256}"
   )"
 
   echo "Applying ${sql_file} to ${ENVIRONMENT} schema '${TARGET_SCHEMA}' via Hostinger schema job '${project_name}'."
-  echo "Schema job will fetch ${sql_url}."
+  echo "Schema job payload SHA-256: ${sql_sha256}."
   response="$(
     jq -n \
       --arg project_name "${project_name}" \

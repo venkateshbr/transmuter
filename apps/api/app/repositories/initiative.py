@@ -100,6 +100,8 @@ class InitiativeRepository:
             q = q.or_(f"owner_id.eq.{owner_user_id},group_owner_id.eq.{owner_user_id}")
 
         q = q.order(sort_by, desc=sort_desc)
+        if sort_by != "id":
+            q = q.order("id", desc=False)
         q = q.range((page - 1) * page_size, page * page_size - 1)
 
         result = q.execute()

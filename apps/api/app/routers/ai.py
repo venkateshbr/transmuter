@@ -114,3 +114,12 @@ async def confirm_action(
 ) -> ActionConfirmResponse:
     """Confirm and execute a previously drafted copilot action."""
     return ActionConfirmResponse(**svc.confirm_action(action_id))
+
+
+@router.post("/actions/{action_id}/cancel", response_model=ActionConfirmResponse)
+async def cancel_action(
+    action_id: str,
+    svc: Annotated[AIService, Depends(_svc)],
+) -> ActionConfirmResponse:
+    """Reject a previously drafted copilot action without executing it."""
+    return ActionConfirmResponse(**svc.cancel_action(action_id))

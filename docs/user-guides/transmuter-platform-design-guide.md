@@ -795,9 +795,10 @@ For a feature change, review these downstream consumers:
   policies; local connector/subscription deletion is not a provider erasure API.
 - Cross-system Auth cleanup cannot be transactionally atomic with PostgreSQL and
   is therefore explicitly reported.
-- `ai_copilot_actions` is declared canonically and used by the AI service but is
-  missing from both deployed schemas at this review; apply and validate its
-  migration before accepting durable AI write-draft behavior (issue #514).
+- `ai_copilot_actions` is declared canonically and the functional-remediation
+  branch implements atomic confirm, cancel, failure, and exactly-once behavior.
+  Development acceptance still requires the canonical migration and real
+  tenant/RLS verification before the branch is promoted.
 - Historical implementation plans remain useful evidence but do not override
   current routes, code, this guide, `ARCHITECTURE.md`, or `CODEX_CONTEXT.md`.
 
@@ -818,3 +819,14 @@ boundaries, database tables, roles, integrations, deployment topology, or guide
 publication changes. A review must use source inventory and real rendered-guide
 tests; changing the reviewed date without checking the implementation is not a
 valid update.
+
+## 23. August 2026 functional trace additions
+
+| Business feature | User interface | Backend/API | Database and rule |
+|---|---|---|---|
+| Confirm or reject Copilot proposal | Global assistant and PMO AI Insights proposed-action cards | `POST /ai/actions/{id}/confirm`; `POST /ai/actions/{id}/cancel`; `AIService.confirm_action`, `cancel_action`, `_transition_draft` | `ai_copilot_actions`; service-role writes; tenant/user RLS reads; atomic `status = draft` compare-and-set prevents duplicate execution. |
+| Claim-grounded minutes | Meeting draft-minutes review | `meeting_minutes_agent._filter_ungrounded_model_items` before captured-record enrichment | Notes/transcript are segmented; unsafe instruction-like segments are ignored; critical facts, negation, and commitments must agree within one cited segment. |
+| Semantic financial projection | Operational/Financial Dashboards, Control Tower, initiative context, AI context, portfolio financial grid | domain `financial_semantics.project_financial_entries`; reporting services return decimal-string variances and status | `financial_metric_definitions.semantic_role`, `financial_metric_values`, `financial_scenarios`; duplicate active roles fail; missing required roles are returned as configuration warnings; no active query targets removed `financial_entries`. |
+| Pipeline scale/archive controls | `/initiatives/pipeline` | `GET /initiatives` filters/sort/page; archive/restore endpoints | Tenant query uses primary sort plus ascending `id`; archive is reversible, audited, capability checked, and excluded by default. |
+| Accessible dashboard layout | Operational and Financial dashboard Customize layout | dashboard layout facade/service and existing layout APIs | Persisted tenant/user breakpoint layouts; keyboard/touch controls mirror drag, and live-region messages announce order/size. |
+| Resilient Roadmap Explorer | `/progress/roadmap` Gantt, mobile list, accessible register, milestone dialog | `GET /portfolio/roadmap` and client-side safe visualization | Valid schedule ranges plot as bars, one-date milestones as points; missing dates, invalid ranges, unresolved links, and cycles produce explicit states without hiding valid milestones. |
