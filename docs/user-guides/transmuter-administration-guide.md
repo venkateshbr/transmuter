@@ -1,8 +1,8 @@
 # Transmuter Administration Guide
 
-Last reviewed: 2026-08-08
+Last reviewed: 2026-08-09
 
-This is the canonical guide for platform administrators, tenant administrators, Transformation Office administrators, finance leads, and governance leads. It explains configuration and control features using one worked tenant, **ACME Industrial Services**. For daily portfolio work use the [User Operations Guide](transmuter-user-operations-guide.md); for interpretation and customization use the [Dashboard and Reporting Guide](transmuter-dashboard-reporting-guide.md).
+This is the canonical guide for platform administrators supporting tenant administrators, Transformation Office administrators, finance leads, and governance leads. It is published in-product only in the **Platform Admin → User Guides** library and explains configuration and control features using one worked tenant, **ACME Industrial Services**. For daily portfolio work use the [User Operations Guide](transmuter-user-operations-guide.md); for interpretation and customization use the [Dashboard and Reporting Guide](transmuter-dashboard-reporting-guide.md).
 
 ## 1. Administration boundaries
 
@@ -15,6 +15,44 @@ This is the canonical guide for platform administrators, tenant administrators, 
 | PMO lead | Stage gates, criteria, governance cadence, meetings | Separates lifecycle approval from routine status reporting |
 
 All tenant data is isolated by tenant. Give users the least-privileged role that supports their work. A platform administrator must use the Platform console, not a tenant dashboard.
+
+### 1.1 Permanently delete a tenant
+
+Only a platform administrator can delete a tenant. Open **Platform Admin →
+Tenants**, find the organization, and choose **Delete tenant**. Transmuter first
+shows a read-only count of the tenant-owned records that will be removed,
+grouped as users, master data, initiatives, milestones, KPIs, risks, governance,
+meetings, action items, status updates, financials, billing, integrations,
+dashboard settings, portfolio documents, and audit/AI history. Review these
+counts before continuing.
+
+To confirm, type the tenant's exact slug—not its display name—and select
+**Delete tenant**. For example, deleting a disposable training organization
+named **ACME Deletion Training** requires entering its slug
+`acme-deletion-training`. A different slug is rejected. The platform's own
+pseudo-tenant is also protected from deletion.
+
+The organization and all of its tenant-scoped PostgreSQL master,
+configuration, and transactional rows are deleted atomically: either the
+entire database deletion commits or none of it does. This includes formula
+dependencies and metric values, benefits and cost lines, shared-cost data,
+initiatives and schedules, meeting/session data, connector credentials and
+OAuth state, invitations, dashboards, documents, and audit records. The
+preview discovers tenant-scoped tables from the database schema, so a future
+tenant table cannot silently be omitted from the deletion inventory.
+
+After the database commit, Transmuter removes the tenant's Supabase Auth user
+accounts. A green result means both database and Auth cleanup completed. An
+amber result means no tenant database rows remain but one or more Auth accounts
+could not be removed; record the displayed user IDs and have the environment
+operator remove those accounts from Supabase Auth. Do not recreate the tenant
+with the same users until that follow-up is complete.
+
+Tenant deletion cannot be undone. Export anything that must be retained before
+confirmation. It removes Transmuter's local Microsoft 365 tokens and event
+mappings, but it does not delete calendar events already created in Microsoft
+365 or provider-side records retained by Microsoft or Stripe; handle those in
+the provider under the organization's retention policy.
 
 ## 2. ACME worked example
 
@@ -74,9 +112,22 @@ Configure the lifecycle used by your organization. A practical five-stage model 
 | L4 Implemented | Change deployed | acceptance and operational handover |
 | L5 Realized | Value evidenced | validated actual benefits and sustainment |
 
-Add gate criteria under each stage. For ACC-101, the L2-to-L3 submission might require an approved $300,000 implementation cost, named benefit owner, delivery plan, and privacy review. Gate approval is a governance action under **Operations → Gate Approvals**, not a dashboard action.
+Add gate criteria under each stage. For ACC-101, the L2-to-L3 submission might require an approved $300,000 implementation cost, named benefit owner, delivery plan, and privacy review. Gate approval is a governance action under **Governance & Cadence → Gate Approvals**, not a dashboard action.
 
-### 3.4 People, roles, and invitations
+### 3.4 Roadmap scheduling policy
+
+Before teams create milestone dependencies, publish a consistent scheduling convention:
+
+- Require planned start and completion dates for delivery windows.
+- Allow a completion-only milestone when it is a genuine event or decision point.
+- Use finish-to-start as the default dependency type.
+- Use lag for a real waiting period such as stabilization, notice, or approval; do not use lag to conceal an unplanned delay.
+- Require owners to correct milestones with neither planned date shown in the Roadmap Explorer's **Needs scheduling** section. A record with one planned date remains visible as a diamond until its full delivery window is known.
+- Keep schedule editing in initiative milestone workflows. The portfolio Gantt is a read-only control surface.
+
+ACME policy example: system build-to-pilot dependencies use finish-to-start; deployment-to-adoption may use start-to-start with a documented 30-day lag. Cross-initiative dependencies are permitted when both milestones belong to ACME. The platform rejects self-references, cycles, and links to a milestone outside the active tenant.
+
+### 3.5 People, roles, and invitations
 
 Open **People**:
 
@@ -104,7 +155,15 @@ Example: ACC-101 has base annual benefits of $1.8M and high-case benefits of $2.
 
 ### 4.2 Metrics and formulas
 
-Define metrics such as revenue uplift, gross-margin uplift, cost saving, cost avoidance, working-capital release, or cycle-time reduction. Configure each metric's unit, aggregation, and formula behavior.
+New tenants receive a versioned starter catalogue of tenant-owned metrics,
+including revenue and gross-profit baselines, uplifts, cost savings, target COGS,
+growth, and gross-margin formulas. A **Default metric** badge identifies these
+templates. Administrators may keep, hide, edit, delete, or recreate them just
+like other tenant metrics.
+
+Define additional metrics such as cost avoidance, working-capital release, or
+cycle-time reduction. Configure each metric's unit, aggregation, and formula
+behavior.
 
 Example: `net_run_rate_value = recurring_benefits - recurring_costs`. For ACC-101, `$1,800,000.0000 - $120,000.0000 = $1,680,000.0000`. One-time implementation cost is used in investment/payback analysis; it is not silently deducted from every annual run-rate period.
 
@@ -123,13 +182,36 @@ Review fallback `other` rows regularly; an uncategorized cost weakens the cost-b
 
 ### 4.4 Value bridge and baselines
 
-Configure bridge rows to explain movement from baseline to target, including which metrics contribute positively or negatively. Set annual revenue and gross-margin baselines for years used in target reporting.
+Configure bridge rows to explain movement from baseline to target, including which metrics contribute positively or negatively. Set annual revenue and gross-profit baselines for years used in target reporting.
 
 ACME example: FY2027 baseline revenue of $100M plus $4M revenue uplift produces $104M target revenue. A $1.8M cost saving belongs in benefits/net value and must not also be added to target gross margin unless the configured formula explicitly does so.
 
 ### 4.5 Financial scope
 
 Financial scope controls which configured metrics and categories an initiative may use. For ACC-101 enable cost saving, implementation cost, and software cost. Avoid enabling every metric for every initiative; a smaller scope makes entry and review clearer.
+
+### 4.6 Metric lifecycle: hide before delete
+
+Unsaved metric rows can be discarded locally. For any saved metric, including
+an installed default, choose **Delete metric** to run the full dependency
+check. Benefit lines, values, initiative scope and baselines,
+formulas, value-bridge membership, shared-cost rules, and historical allocations
+all block deletion. The dialog identifies the records that must be changed and
+offers **Hide instead**.
+
+Example: ACME cannot delete `cost_savings` while ACC-101 has a Cost Savings
+benefit line or while a Net Value formula references it. Finance should hide the
+metric if it is being retired. If the metric was a disposable unused pilot,
+type its exact immutable key in the confirmation field and permanently delete
+it. The dialog discloses any tenant annual-baseline rows that will be removed;
+no surviving initiative data is cascaded.
+
+Deleting an unused installed default is permanent for that tenant: bootstrap
+does not install it again. If Finance later recreates the same key, it is a new
+tenant-created definition and historical data is not restored.
+
+For the field-by-field workflow and dependency examples, see the historical
+deep reference [Admin Financial Configuration User Guide](admin-financial-configuration-user-guide.md#56-hide-discard-or-permanently-delete-a-metric).
 
 ## 5. Dashboard administration
 
@@ -139,14 +221,16 @@ The tenant navigation publishes only:
 - **Financial Dashboard**
 - **Initiative Portfolio** (unchanged)
 
-Entry and maintenance pages belong under **Operations**. In **Admin → Dashboard Configuration**, administrators can enable a destination, change its label or icon, restrict allowed roles, and assign it to `dashboard`, `operations`, `primary`, or `hidden`.
+Entry and maintenance pages belong under **Transformation Management**, **Financial Operations**, or **Governance & Cadence**. In **Admin → Dashboard Configuration**, administrators can enable a destination, change its label or icon, restrict allowed roles, and assign it to `dashboard`, `financial_operations`, `transformation_management`, `governance_cadence`, `primary`, or `hidden`. The legacy `operations` value remains API-readable for compatibility but is migrated to `financial_operations`.
 
 The recommended registry is:
 
 | Destination | Menu group |
 |---|---|
 | Operational Dashboard, Financial Dashboard, Initiative Portfolio | Dashboard |
-| Benefit Ledger, Benefits Register, Bankable Plans, Waterline & Target Locks, Shared Costs | Operations |
+| Initiative Pipeline, Progress Monitor, Roadmap & Milestones, Action Items, Status Updates, Risk Register, KPI Management | Transformation Management |
+| Benefit Ledger, Benefits Register, Bankable Plans, Waterline & Target Locks, Shared Costs | Financial Operations |
+| Gate Approvals, Meetings | Governance & Cadence |
 | Investments & Payback analysis, compatibility Control Tower route | Hidden; reached by dashboard drill-through |
 
 ### Publishing a role-default layout
@@ -161,7 +245,7 @@ Required decision widgets cannot be hidden. A personal layout overrides a role d
 
 ## 6. Shared-cost administration
 
-Use **Operations → Shared Costs** to create cost pools, allocation rules, and posting runs. Do not enter shared costs from a dashboard.
+Use **Financial Operations → Shared Costs** to create cost pools, allocation rules, and posting runs. Do not enter shared costs from a dashboard.
 
 Example: allocate a $240,000 PMO platform pool across Digital Operations and Growth using the approved driver. Preview the run, check recipients and rounding, post it once, and preserve the posting evidence. If the driver changes, create a governed correction/re-run according to policy rather than editing displayed dashboard totals.
 
@@ -173,7 +257,7 @@ For ACC-101:
 
 1. Confirm validated base benefits and recurring costs.
 2. Review the calculated $1.68M annual net run-rate.
-3. Preview the workstream target under **Operations → Waterline & Target Locks**.
+3. Preview the workstream target under **Financial Operations → Waterline & Target Locks**.
 4. Lock only after finance/governance approval.
 5. If assumptions materially change, use **Bankable Plans** to create a governed rebaseline; never overwrite historical commitment silently.
 
@@ -181,7 +265,137 @@ For ACC-101:
 
 Configure gate approvers and criteria before initiatives submit. Use Meetings for recurring governance forums, agendas, attendees, live sessions, decisions, transcripts, and resulting action items.
 
-If Microsoft 365 is enabled, complete organizer consent and verify tenant policy permits the intended calendar, Teams, and transcript functions. Native Transmuter meetings remain available if the external integration is unavailable.
+### 8.1 Microsoft 365 connector architecture
+
+The connector uses one delegated Microsoft organizer account per Transmuter
+tenant. That identity creates and updates Outlook calendar events, generates
+Teams join links, cancels synchronized events, and retrieves a transcript after
+Microsoft has finished processing it. Meeting users use the shared connection
+but cannot view, replace, or disconnect its credentials.
+
+The connector is optional. Native agendas, attendance, notes, actions,
+decisions, risks, manual `.txt` transcript import, minutes, and meeting
+completion continue to work when Microsoft 365 is disconnected or unavailable.
+
+### 8.2 Register Transmuter in Microsoft Entra
+
+An Entra application administrator and the Transmuter environment operator
+complete these steps before a tenant administrator can connect an organizer:
+
+1. In the Microsoft Entra admin center, open **Identity → Applications → App
+   registrations** and create a registration for the intended organizational
+   directory. Record its **Application (client) ID** and **Directory (tenant)
+   ID**.
+2. Under **Authentication**, add a **Web** redirect URI. It must exactly equal:
+
+   ```text
+   https://<transmuter-hostname>/api/meeting-integrations/microsoft/oauth/callback
+   ```
+
+   For development this is
+   `https://transmuter-dev.ishirock.tech/api/meeting-integrations/microsoft/oauth/callback`.
+   Production uses its own hostname and must be configured separately. Do not
+   share callback URLs, encryption context, or stored connections across
+   environments.
+3. Under **Certificates & secrets**, create a client secret under the
+   organization's rotation policy. Copy its value once into the approved secret
+   store; never put it in Transmuter documentation, GitHub, screenshots, or a
+   tenant-facing form.
+4. Under **API permissions → Microsoft Graph → Delegated permissions**, add
+   exactly:
+
+   | Permission | Why Transmuter requests it |
+   |---|---|
+   | `User.Read` | Verify the organizer identity returned by Microsoft. |
+   | `Calendars.ReadWrite` | Create, update, and cancel organizer calendar events and Teams invitations. |
+   | `OnlineMeetings.Read` | Resolve the synchronized online meeting. |
+   | `OnlineMeetingTranscript.Read.All` | Retrieve a completed Teams transcript. |
+
+5. Review the permissions with the Microsoft 365 security owner. Use **Grant
+   admin consent** when the directory's consent policy or the requested
+   permission requires it. Granting consent does not override Conditional
+   Access, organizer assignment, Teams licensing, meeting policy, or transcript
+   policy.
+
+Microsoft references: [register an application](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app),
+[redirect URI restrictions](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url),
+[Graph permissions](https://learn.microsoft.com/en-us/graph/permissions-reference),
+and [application consent](https://learn.microsoft.com/en-us/entra/identity-platform/application-consent-experience).
+
+### 8.3 Configure the Transmuter environment
+
+Set these values in the environment's protected runtime configuration and
+redeploy/restart the API. The values must describe the same Entra registration:
+
+```text
+APP_PUBLIC_URL=https://<transmuter-hostname>
+MICROSOFT_GRAPH_TENANT_ID=<directory-tenant-id>
+MICROSOFT_GRAPH_CLIENT_ID=<application-client-id>
+MICROSOFT_GRAPH_CLIENT_SECRET=<secret-store-reference/value>
+MICROSOFT_GRAPH_REDIRECT_URI=https://<transmuter-hostname>/api/meeting-integrations/microsoft/oauth/callback
+MICROSOFT_GRAPH_SCOPES="openid profile offline_access User.Read Calendars.ReadWrite OnlineMeetings.Read OnlineMeetingTranscript.Read.All"
+ENCRYPTION_KEY=<environment-specific secret of at least 32 bytes>
+```
+
+Transmuter rejects a non-HTTPS public origin, a callback that differs from
+`APP_PUBLIC_URL`, a non-canonical tenant/client ID, missing or additional Graph
+scopes, and a weak encryption key. Development and production should use
+separate app registrations or, at minimum, independently reviewed credentials
+and callback configuration.
+
+### 8.4 Connect the tenant organizer
+
+1. Sign in to the tenant as a **Tenant Administrator** or **Transformation
+   Office** user with tenant-setup permission.
+2. Open **Admin → Microsoft 365**. Confirm the page says the provider is
+   configured; a disabled Connect button means the environment configuration is
+   incomplete.
+3. Choose **Connect Microsoft 365**.
+4. Microsoft opens in the same browser. Sign in as the service account or named
+   organizer approved for transformation-governance meetings. Review the
+   organization name, application, and requested permissions before consenting.
+5. After Microsoft redirects to Transmuter, return to **Admin → Microsoft 365**
+   and confirm the organizer address, **Connected** status, and updated time.
+   Tokens are encrypted at rest and are never displayed in the UI.
+
+ACME example: connect `transformation.office@acme.example` as the central
+organizer. Do not connect Maya Chen's personal account merely because she owns
+ACC-101; the connection is shared by every permitted meeting workflow in the
+ACME tenant.
+
+### 8.5 Validate invitations and transcripts
+
+1. Create a dated test meeting with at least one attendee.
+2. Open the meeting and choose **Sync Invite** or **Create Teams Invite**.
+   Confirm the organizer, attendee selection, Teams join URL, and synchronized
+   status. Change the meeting time once and synchronize again to verify update
+   permission.
+3. Join the meeting using the Teams link and start transcription in accordance
+   with the organization's participant-notice, retention, and recording policy.
+4. After the meeting and after Microsoft has processed the transcript, open the
+   Transmuter live session, choose **Import transcript → Sync from Microsoft**,
+   and review the returned text before using extraction or draft minutes.
+5. Cancel the disposable meeting and confirm the synchronized Microsoft event
+   is cancelled. Remove any test transcript or meeting data according to the
+   tenant's validation procedure.
+
+Transcript availability is not immediate and depends on Microsoft licensing,
+meeting type, organizer identity, transcription policy, and processing status.
+If it is not ready, wait and retry; use manual `.txt` import when operationally
+necessary.
+
+### 8.6 Reconnect, rotate, or disconnect
+
+- Choose **Reconnect organizer** after a secret/configuration rotation, revoked
+  consent, password/security event, or `reconnect required` status.
+- Choose **Disconnect** only after confirming no near-term meeting requires
+  invite updates or transcript synchronization. New Microsoft operations stop;
+  native Transmuter meeting data remains available.
+- Reconnecting must use the same approved organizer unless the tenant has
+  governed an organizer change. Verify existing future events after changing
+  identity; Transmuter does not silently transfer Microsoft event ownership.
+- Review the Entra enterprise application's sign-in, consent, and audit logs as
+  part of periodic access certification. Rotate client secrets before expiry.
 
 ## 9. AI and integration controls
 
@@ -191,7 +405,7 @@ AI features are advisory and must degrade gracefully. Database writes require a 
 
 - A viewer can read dashboards but cannot publish layouts or edit financial records.
 - An initiative owner can update assigned initiatives but not unrelated ones.
-- Finance can enter and validate benefits and costs under Operations.
+- Finance can enter and validate benefits and costs under Financial Operations.
 - Required dashboard widgets remain visible.
 - Personal layout reset falls back to the role or system layout.
 - All money retains four-decimal precision in storage and string representation in APIs.
@@ -208,5 +422,9 @@ AI features are advisory and must degrade gracefully. Database writes require a 
 | Financial total appears wrong | Currency, fiscal year, scenario, category, as-of date, and initiative financial scope |
 | Layout will not publish | User must be Transformation Office or tenant administrator; required widgets must remain visible |
 | Dashboard has no actuals | Benefit/cost actual records, validation status, and selected period |
-| Teams/transcript action fails | Organizer consent, Microsoft policy, and integration health; continue with native meeting workflow |
-
+| Connect Microsoft 365 is disabled | Environment operator must verify the seven exact scopes, HTTPS public URL, callback URI, tenant/client IDs, client secret, and encryption key. |
+| Microsoft reports “Need admin approval” | Entra administrator must review the declared delegated permissions and the directory's consent policy; do not broaden scopes as a workaround. |
+| Authorization returns `consent invalid` | Confirm the correct Entra tenant and application, organizer identity, complete consent, and unchanged callback URI, then reconnect. |
+| Connector says reconnect required | Use **Admin → Microsoft 365 → Reconnect organizer**; verify consent was not revoked and the environment fingerprint did not change unexpectedly. |
+| Teams invitation fails | Confirm a connected organizer, attendee records, organizer calendar/Teams license, Conditional Access, and calendar/meeting policy. Native meeting work remains available. |
+| Transcript is not available | Confirm the invite was synchronized, transcription was enabled and completed, the organizer owns the online meeting, Microsoft processing has finished, and transcript policy permits access. Retry later or import reviewed `.txt` text. |

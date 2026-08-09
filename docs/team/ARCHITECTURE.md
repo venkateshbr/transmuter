@@ -1,5 +1,5 @@
 # Transmuter — System Architecture
-**Owner**: Vastu (Chief Architect) | **Status**: Living Document | **Last Updated**: 2026-04-30
+**Owner**: Vastu (Chief Architect) | **Status**: Living Document | **Last Updated**: 2026-08-09
 
 ---
 
@@ -8,9 +8,11 @@
 ```
 Angular 21 SPA
     ↕ HTTPS / REST
-FastAPI 0.115+ (Python 3.12)
-    ↕ supabase-py (JWT-scoped)
-Supabase (PostgreSQL 15 + Auth + Storage + RLS)
+FastAPI 0.115+ (Python 3.12; router → service → repository)
+    ↕ supabase-py (request JWT by default; narrowly scoped service role)
+Self-hosted Supabase (PostgreSQL 15 + shared Auth + RLS)
+    ├── transmuter_dev schema (development)
+    └── transmuter schema (production)
     ↕ HTTP
 OpenRouter LLM Gateway → Claude Sonnet 4.6 (default)
     ↕
@@ -22,16 +24,26 @@ Background: Procrastinate (async job queue over PostgreSQL)
 ---
 
 ## ADR-001: Supabase as primary database + auth
-**Status**: Accepted | **Date**: 2026-04-30
+**Status**: Accepted, deployment topology amended | **Date**: 2026-04-30 | **Amended**: 2026-08-09
 
-**Context**: Need managed PostgreSQL with built-in auth, row-level security, and real-time subscriptions without managing infra.
+**Context**: The platform needs PostgreSQL with built-in identity and row-level
+security. Hosted Supabase was the initial target; the current primary runtime is
+self-hosted Supabase on Hostinger, with the cloud project retained only as a
+fallback/demo target.
 
-**Decision**: Supabase (hosted). PostgreSQL 15+ with RLS on every table. Supabase Auth for JWT-based user authentication. supabase-py with user-scoped JWTs for all user-facing API calls (RLS enforced automatically).
+**Decision**: PostgreSQL 15+ and Supabase Auth remain the data and identity
+platform. Development and production share one Auth directory but use separate
+`transmuter_dev` and `transmuter` schemas. Normal tenant requests use a
+request-JWT-scoped client. Service-role access is limited to explicitly reviewed
+server-side operations such as onboarding, platform administration, Auth
+coordination, connector callbacks, and services that reapply tenant and role
+scope before every query.
 
 **Consequences**:
-- ✅ RLS enforced at DB layer — service code tenant bugs cannot leak data
-- ✅ No auth infra to maintain
-- ⚠️ Service role key must never be used for user-facing queries
+- ✅ Request-JWT tenant paths retain a database enforcement layer in addition to API scope
+- ✅ Environment data is separated by PostgreSQL schema and scoped authorization metadata
+- ⚠️ Shared Auth means credentials and sessions are not environment-isolated
+- ⚠️ Service-role paths bypass RLS and therefore require explicit tenant scope, API authorization, and Prahari review
 
 ---
 
@@ -42,17 +54,28 @@ Background: Procrastinate (async job queue over PostgreSQL)
 ```json
 {
   "sub": "<user_uuid>",
-  "tenant_id": "<org_uuid>",
-  "role": "transformation_office | tenant_admin | pmo_lead | finance_lead | workstream_lead | initiative_owner | business_benefit_owner | executive_sponsor | viewer",
   "email": "<user_email>",
+  "app_metadata": {
+    "transmuter_authorization_transmuter_dev": {
+      "tenant_id": "<org_uuid>",
+      "role": "<tenant_role>"
+    }
+  },
   "exp": <unix_timestamp>,
   "iat": <unix_timestamp>
 }
 ```
 
-Issued by Supabase Auth. `tenant_id` and `role` are stored in `user_metadata` and embedded at sign-in via a Supabase Edge Function or DB trigger.
+Issued by Supabase Auth. Tenant authorization is immutable and schema-scoped in
+`app_metadata`: development uses
+`transmuter_authorization_transmuter_dev`, while production uses
+`transmuter_authorization_transmuter`. Authorization in `user_metadata` or in
+legacy top-level `tenant_id`/`role` metadata is rejected. The API verifies the
+Supabase token, reloads the canonical active `users` row, and requires exact
+subject, tenant, and role parity. Platform administrators use separately
+validated platform metadata and the configured email allowlist.
 
-### RLS Policy Template (all tables)
+### RLS Policy Template (tenant-owned child tables)
 ```sql
 -- Enable RLS
 ALTER TABLE <table> ENABLE ROW LEVEL SECURITY;
@@ -60,24 +83,24 @@ ALTER TABLE <table> ENABLE ROW LEVEL SECURITY;
 -- SELECT: any authenticated user in the same tenant
 CREATE POLICY "<table>_select" ON <table>
   FOR SELECT USING (
-    tenant_id = (auth.jwt() ->> 'tenant_id')::uuid
+    tenant_id = current_tenant_id()
   );
 
 -- INSERT: tenant_id auto-set from JWT (user cannot supply a different value)
 CREATE POLICY "<table>_insert" ON <table>
   FOR INSERT WITH CHECK (
-    tenant_id = (auth.jwt() ->> 'tenant_id')::uuid
+    tenant_id = current_tenant_id()
   );
 
 -- UPDATE/DELETE: own tenant only
 CREATE POLICY "<table>_update" ON <table>
   FOR UPDATE USING (
-    tenant_id = (auth.jwt() ->> 'tenant_id')::uuid
+    tenant_id = current_tenant_id()
   );
 
 CREATE POLICY "<table>_delete" ON <table>
   FOR DELETE USING (
-    tenant_id = (auth.jwt() ->> 'tenant_id')::uuid
+    tenant_id = current_tenant_id()
   );
 ```
 
@@ -110,8 +133,8 @@ def require_capability(capability: str):
 ```
 
 **Consequences**:
-- ✅ RLS is the enforcement layer — FastAPI role checks are defence-in-depth
-- ✅ `tenant_id` cannot be forged by the client (set from JWT, not request body)
+- ✅ Tenant requests are checked at UI affordance, API dependency/service scope, and RLS
+- ✅ `tenant_id` cannot be trusted from a request body; canonical identity supplies it
 - ⚠️ Prahari must verify RLS policies before every schema migration merge
 
 ---
@@ -138,8 +161,14 @@ Milestones/Risks/KPIs: hard delete (no soft delete) — simpler, these are manag
 All timestamps in UTC, stored as `TIMESTAMPTZ`. Application never assumes local timezone.
 
 ### tenant_id Enforcement
-Every table: `tenant_id UUID NOT NULL REFERENCES organizations(id)`.
-Every INSERT policy: `tenant_id = (auth.jwt() ->> 'tenant_id')::uuid` (user cannot supply a different value).
+Every tenant-owned child table uses
+`tenant_id UUID NOT NULL REFERENCES organizations(id)`. `organizations` is the
+aggregate root and does not carry a self-referencing `tenant_id`;
+`platform_billing_price_config` is platform-global configuration represented by
+the reserved platform pseudo-tenant.
+Every INSERT policy uses `current_tenant_id()` (user cannot supply a different
+tenant). Role-sensitive policies use `current_user_role()` or a named capability
+helper. Both resolve the environment-specific immutable authorization scope.
 
 ### Indexes (standard per-table pattern)
 ```sql
@@ -149,7 +178,11 @@ CREATE INDEX <table>_tenant_created_idx ON <table>(tenant_id, created_at DESC);
 ```
 
 ### Audit Log
-Append-only `audit_log` table. No UPDATE or DELETE ever runs on it.
+Append-only `audit_log` during ordinary tenant operation. The one intentional
+exception is platform-admin complete tenant deletion: deleting the organization
+aggregate root atomically cascades all tenant-owned transactional, master, and
+audit data after a preview and exact-name confirmation. Supabase Auth cleanup is
+reported separately because it cannot share the PostgreSQL transaction.
 ```sql
 CREATE TABLE audit_log (
   id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -179,12 +212,17 @@ pressure_updated_at TIMESTAMPTZ,    -- when last recalculated
 ## ADR-004: Agent framework — PydanticAI + config-driven domain packs
 **Status**: Accepted | **Date**: 2026-04-30
 
-**Decision**: Agents are defined as domain-neutral AgentSpec YAMLs (see `agents/specs/`). A domain pack (`domain_packs/transmuter/pack.yaml`) provides project-specific context. PydanticAI is the agent execution framework. OpenRouter is the LLM gateway (model-agnostic).
+**Decision**: The domain pack at `domain_packs/transmuter/pack.yaml` supplies
+Transmuter context. The shipped built-in runtime lives in the API service layer
+behind `/ai/chat`; PydanticAI/OpenRouter calls are optional, traced, masked, and
+must degrade safely. An optional Hermes runtime may orchestrate only allowlisted,
+PII-safe read packs through the private tool broker. All writes stay on the
+built-in draft-and-explicit-confirmation path.
 
 **Consequences**:
-- ✅ Agent configs are declarative, version-controlled, and schema-validated
-- ✅ Framework is reusable across future products (new domain pack = new product)
-- ⚠️ Agent skill implementations in `apps/api/app/agents/` must be registered against their AgentSpec
+- ✅ Core platform work remains available if an LLM or Hermes is unavailable
+- ✅ Agent writes require a tenant/user-bound draft and explicit HITL confirmation
+- ⚠️ Auth, PII masking, tool allowlists, and external runtime changes require Prahari review
 
 ---
 
@@ -236,3 +274,12 @@ pressure_updated_at TIMESTAMPTZ,    -- when last recalculated
 ### 2026-06-12 — Migration ownership update
 - ADR-006: `supabase/migrations/` is canonical for database migrations.
 - Added CI drift check for migrations duplicated under `infra/supabase/migrations/`.
+
+### 2026-08-09 — Source-derived architecture refresh
+- Corrected the primary self-hosted Supabase topology and environment schemas.
+- Replaced obsolete `user_metadata` authorization with immutable schema-scoped
+  `app_metadata` and canonical-user parity.
+- Documented reviewed service-role exceptions and complete-tenant deletion.
+- Aligned the AI ADR with the built-in runtime and optional Hermes read broker.
+- Added the complete feature trace in
+  `docs/user-guides/transmuter-platform-design-guide.md`.

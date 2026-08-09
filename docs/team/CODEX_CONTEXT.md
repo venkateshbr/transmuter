@@ -1,6 +1,6 @@
 # Codex Context - Transmuter
 
-Last updated: 2026-08-08
+Last updated: 2026-08-09
 
 This file captures durable working context for future Codex sessions. It supplements
 `AGENTS.md`, `docs/team/SDLC_PROTOCOL.md`, and `team/DESIGN_SYSTEM.md`; it does not
@@ -23,16 +23,51 @@ replace them.
   and web image `transmuter-web:hostinger`.
 - Hostinger dev Docker project uses API image `transmuter-api:hostinger-dev`
   and web image `transmuter-web:hostinger-dev`.
-- Current deployed application commit is `9ad7caf` in dev and `4860a8a` in
-  production. Dev includes the Dashboard/Operations reorganization and
-  dashboard-layout migration; production remains on the earlier launch state.
+- Current deployed application commit is `ad06adc` in dev and `4860a8a` in
+  production. Dev includes the Dashboard/Operations reorganization, the
+  dependency-aware Roadmap Explorer Gantt, the three-discipline operating
+  navigation, dependency-aware financial metric deletion, and the tenant-owned
+  `financial-v2` starter metric catalogue. Dev now also limits the consolidated
+  in-product guides to platform administrators, publishes the Microsoft 365
+  connector runbook, and performs complete tenant deletion through an atomic
+  organization aggregate-root cascade with dynamic schema inventory and
+  explicit Supabase Auth cleanup status. Dev also publishes the comprehensive
+  Platform Design and Traceability Guide as a fourth platform-admin-only guide
+  in its own Design collection; production remains on the earlier launch state.
   Both environments include the five-tenant launch fixes, native meeting/browser
   acceptance, authenticated export and template-upload browser fixes, and the
   initiative Annual Baseline editor required for the ACME end-to-end demo, the
   sequential strategic-parameter persistence fix from issue `#422`, plus the
   earlier Microsoft Graph isolation controls. Production promotion completed
   on `2026-07-16` after the two required migrations were applied offline.
-- The latest dev dashboard deployment action is `108319254`; the recorded
+- The platform-admin-only guide release is deployed at `168cb61`. Hostinger
+  Docker API actions `108439584`, `108439649`, `108439697`, and `108440837`
+  reported success but retained the existing source-built containers. The
+  exact pushed bundle was therefore rebuilt through the documented VPS-local
+  fallback, preserving `/docker/transmuter-dev/.env`, named volumes, and the
+  external `transmuter_dev` database. Public health and focused deployed
+  Playwright authorization acceptance passed. Production was not touched.
+- Complete tenant deletion is deployed at `93ec17d`; migration
+  `20260809000001_atomic_tenant_deletion.sql` is applied only to
+  `transmuter_dev`. Real browser/API/database acceptance deleted a newly seeded
+  disposable tenant across all 80 true tenant tables and Supabase Auth. The
+  protected `ishirock` and `qa-e2e-20260712-acme-global-manufacturing` tenants
+  remained present, and production was not touched.
+- The Platform Design and Traceability Guide is deployed at `ad06adc` under
+  issue `#513` / PR `#515`. Hostinger action `108466317` reported success while
+  its private clone failed; the VPS-local fallback rebuilt the exact source.
+  That work also corrected fallback staging of `docs/` and safe dotenv parsing.
+  Read-only architecture audit found canonical `ai_copilot_actions` absent from
+  both deployed schemas; follow-up is issue `#514`. No schema was changed and
+  production was not touched.
+- The latest dev tenant-owned-metric-catalogue action is `108381706`; migration
+  `20260808000004_tenant_owned_financial_metric_catalog.sql` is applied only to
+  `transmuter_dev`. The prior financial-metric-deletion action is `108368538`; its schema and
+  initial application action is `108367914`. The prior dev
+  operating-navigation action is `108336503`; the Roadmap Explorer correction
+  action is `108333564`; the initial
+  Roadmap Explorer action was `108325741`; the prior
+  dashboard deployment action is `108319254`; the recorded
   production environment action remains `104399490`. Earlier actions preserved the deployed application
   commits while updating rotated database references. The production code
   deploy action for exact merge `4860a8a` was `104398414` and the reviewed
@@ -190,8 +225,9 @@ replace them.
   authorized—publish a role default. Required decision widgets remain visible.
 - The canonical dashboard architecture and acceptance plan is
   `docs/team/DASHBOARD_OPERATIONS_REORGANIZATION.md`.
-- The published in-product guide library is consolidated to Administration,
-  User Operations, and Dashboard & Reporting guides in `docs/user-guides/`.
+- The platform-admin-only in-product guide library is consolidated to
+  Administration, User Operations, Dashboard & Reporting, and Platform Design
+  & Traceability guides in `docs/user-guides/`.
 - Dashboard values must reconcile to initiative financial entries and value bridge
   totals.
 - Workstream x tag value matrix requirements:

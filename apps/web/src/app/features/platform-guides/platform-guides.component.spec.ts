@@ -20,6 +20,20 @@ describe('PlatformGuidesComponent', () => {
       summary: 'Operate the complete transformation workflow.',
       reviewed_at: '2026-08-04',
     },
+    {
+      slug: 'dashboards-reporting',
+      category: 'Users',
+      title: 'Transmuter Dashboard and Reporting Guide',
+      summary: 'Interpret and customize decision surfaces.',
+      reviewed_at: '2026-08-09',
+    },
+    {
+      slug: 'platform-design',
+      category: 'Design',
+      title: 'Transmuter Platform Design and Traceability Guide',
+      summary: 'Trace business features through UI, API, logic, and data.',
+      reviewed_at: '2026-08-09',
+    },
   ];
   let getCalls: string[];
   let navigateCalls: unknown[][];
@@ -35,7 +49,7 @@ describe('PlatformGuidesComponent', () => {
           useValue: {
             get: (path: string) => {
               getCalls.push(path);
-              if (path === '/guides') return of({ items });
+              if (path === '/platform/guides') return of({ items });
               const item = items.find(candidate => path.endsWith(candidate.slug)) || items[0];
               return of({ ...item, html: '<h1>Source title</h1><h2>Workflow</h2><table><tr><td>Evidence</td></tr></table>' });
             },
@@ -63,9 +77,11 @@ describe('PlatformGuidesComponent', () => {
     fixture.detectChanges();
 
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(getCalls).toEqual(['/guides', '/guides/administration']);
+    expect(getCalls).toEqual(['/platform/guides', '/platform/guides/administration']);
     expect(compiled.textContent).toContain('User guides and tutorials');
     expect(compiled.textContent).toContain('Transmuter Administration Guide');
+    expect(compiled.textContent).toContain('Transmuter Platform Design and Traceability Guide');
+    expect(componentText(compiled)).toContain('4Published guides');
     expect(compiled.querySelector('[data-testid="published-guide"] h2')).toBeTruthy();
     expect(compiled.querySelector('[data-testid="published-guide"] table')).toBeTruthy();
   });
@@ -82,8 +98,12 @@ describe('PlatformGuidesComponent', () => {
     component.openGuide('user-operations');
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(getCalls.at(-1)).toBe('/guides/user-operations');
-    expect(navigateCalls.at(-1)?.[0]).toEqual(['/guides', 'user-operations']);
+    expect(getCalls.at(-1)).toBe('/platform/guides/user-operations');
+    expect(navigateCalls.at(-1)?.[0]).toEqual(['/platform/guides', 'user-operations']);
     expect(component.guide().title).toBe('Transmuter User Operations Guide');
   });
 });
+
+function componentText(element: HTMLElement): string {
+  return (element.textContent || '').replace(/\s+/g, ' ').trim();
+}
