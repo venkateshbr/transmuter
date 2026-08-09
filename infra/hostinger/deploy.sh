@@ -79,10 +79,19 @@ fi
 require_command rsync
 require_command "${DOCKER_BIN}"
 
-set -a
+# Hostinger project environments are dotenv data, not shell programs. Values
+# such as display-name email senders can contain spaces or angle brackets, so
+# evaluating the file with `source` is both incorrect and unsafe. Docker Compose
+# reads the complete runtime file directly; load only the deployment controls
+# that this staging script itself needs.
 # shellcheck source=/dev/null
-. "${ENV_FILE}"
-set +a
+. "${SCRIPT_DIR}/env-control.sh"
+load_dotenv_keys "${ENV_FILE}" preserve \
+  HOSTINGER_DEPLOY_DIR REMOTE_ENV_FILE REMOTE_COMPOSE_FILE \
+  RUN_DB_SCHEMA_MIGRATION DOCKER_BIN TRANSMUTER_COMPOSE_PROJECT \
+  COMPOSE_PROJECT_NAME HOSTINGER_STOP_PROJECTS TRANSMUTER_WEB_BIND \
+  SOURCE_DATABASE_URL TARGET_DATABASE_URL SOURCE_SCHEMA TARGET_SCHEMA \
+  RESET_TARGET_SCHEMA POSTGRES_DOCKER_IMAGE POSTGRES_DOCKER_NETWORK
 
 DEPLOY_DIR="${HOSTINGER_DEPLOY_DIR:-${DEPLOY_DIR}}"
 REMOTE_ENV_FILE="${REMOTE_ENV_FILE_OVERRIDE:-${DEPLOY_DIR}/.env}"
@@ -160,10 +169,6 @@ if [[ "${RUN_DB_SCHEMA_MIGRATION}" == "1" ]]; then
   echo "Running schema migration before container restart."
   (
     cd "${DEPLOY_DIR}"
-    set -a
-    # shellcheck source=/dev/null
-    . "${REMOTE_ENV_FILE}"
-    set +a
     bash ./infra/hostinger/migrate_supabase_schema_to_transmuter.sh
   )
 else
@@ -172,10 +177,6 @@ fi
 
 (
   cd "${DEPLOY_DIR}"
-  set -a
-  # shellcheck source=/dev/null
-  . "${REMOTE_ENV_FILE}"
-  set +a
   "${DOCKER_BIN}" compose -p "${COMPOSE_PROJECT}" -f "${REMOTE_COMPOSE_FILE}" --env-file "${REMOTE_ENV_FILE}" build
   "${DOCKER_BIN}" compose -p "${COMPOSE_PROJECT}" -f "${REMOTE_COMPOSE_FILE}" --env-file "${REMOTE_ENV_FILE}" up -d --remove-orphans
   "${DOCKER_BIN}" compose -p "${COMPOSE_PROJECT}" -f "${REMOTE_COMPOSE_FILE}" --env-file "${REMOTE_ENV_FILE}" ps
