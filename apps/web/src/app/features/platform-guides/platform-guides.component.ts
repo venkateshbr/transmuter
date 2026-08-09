@@ -195,7 +195,7 @@ export class PlatformGuidesComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.api.get<{ items: GuideSummary[] }>('/guides').subscribe({
+    this.api.get<{ items: GuideSummary[] }>('/platform/guides').subscribe({
       next: response => {
         const items = response.items || [];
         this.guides.set(items);
@@ -232,11 +232,11 @@ export class PlatformGuidesComponent implements OnInit {
     this.loading.set(true);
     this.error.set(null);
     this.selectedSlug.set(slug);
-    this.api.get<PublishedGuide>(`/guides/${slug}`).subscribe({
+    this.api.get<PublishedGuide>(`/platform/guides/${slug}`).subscribe({
       next: response => {
         this.guide.set(response);
         this.loading.set(false);
-        if (updateUrl) void this.router.navigate(['/guides', slug]);
+        if (updateUrl) void this.router.navigate(['/platform/guides', slug]);
       },
       error: err => {
         this.loading.set(false);

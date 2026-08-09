@@ -74,7 +74,7 @@ def test_platform_guide_routes_reject_unknown_guides_and_tenant_roles() -> None:
     assert response.status_code == 403
 
 
-def test_authenticated_tenant_users_can_read_consolidated_guides() -> None:
+def test_tenant_users_cannot_use_removed_general_guide_routes() -> None:
     async def tenant_user() -> CurrentUser:
         return CurrentUser(
             id=UUID("11111111-1111-1111-1111-111111111111"),
@@ -89,14 +89,8 @@ def test_authenticated_tenant_users_can_read_consolidated_guides() -> None:
     finally:
         app.dependency_overrides.pop(get_current_user, None)
 
-    assert listing.status_code == 200
-    assert [item["slug"] for item in listing.json()["items"]] == [
-        "administration",
-        "user-operations",
-        "dashboards-reporting",
-    ]
-    assert detail.status_code == 200
-    assert detail.json()["title"] == "Transmuter Dashboard and Reporting Guide"
+    assert listing.status_code == 404
+    assert detail.status_code == 404
 
 
 def test_platform_overview_and_delete_preview_use_real_supabase() -> None:

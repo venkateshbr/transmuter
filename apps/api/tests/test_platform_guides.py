@@ -29,10 +29,24 @@ def test_guide_renderer_formats_tables_and_rewrites_internal_guide_links() -> No
     guide = get_platform_guide("administration")
 
     assert guide is not None
-    assert guide["reviewed_at"] == "2026-08-08"
+    assert guide["reviewed_at"] == "2026-08-09"
     assert "<table>" in guide["html"]
-    assert 'href="/guides/user-operations"' in guide["html"]
+    assert 'href="/platform/guides/user-operations"' in guide["html"]
     assert "<script" not in guide["html"].lower()
+
+
+def test_administration_guide_documents_microsoft_365_connector_setup() -> None:
+    guide = get_platform_guide("administration")
+
+    assert guide is not None
+    html = guide["html"]
+    assert "meeting-integrations/microsoft/oauth/callback" in html
+    assert "Calendars.ReadWrite" in html
+    assert "OnlineMeetings.Read" in html
+    assert "OnlineMeetingTranscript.Read.All" in html
+    assert "MICROSOFT_GRAPH_CLIENT_SECRET" in html
+    assert "ENCRYPTION_KEY" in html
+    assert "Sync from Microsoft" in html
 
 
 def test_dashboard_guide_explains_layouts_bankable_plan_and_locked_waterline() -> None:

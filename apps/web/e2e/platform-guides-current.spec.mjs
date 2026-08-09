@@ -8,6 +8,7 @@ const platformCredentials = JSON.parse(
 ).platform_admin;
 const localCredentials = JSON.parse(readFileSync(resolve(repo, 'credentials.json'), 'utf8'));
 const tenantCredentials = localCredentials.five_tenant_fixture;
+const tenantAdmin = localCredentials.runbook_e2e.users.acme_tenant_admin;
 const baseUrl = tenantCredentials.base_url;
 const deployedCommit = process.env.TRANSMUTER_DEPLOYED_COMMIT;
 if (
@@ -67,10 +68,10 @@ test('published guides and current platform capabilities', async ({ browser }) =
     await platformPage.getByRole('link', { name: 'User Guides' }).click();
     await platformPage.waitForURL(/\/platform\/guides/);
     await expect(platformPage.getByTestId('platform-guide-library')).toBeVisible();
-    await expect(platformPage.getByText('15', { exact: true }).first()).toBeVisible();
-    await expect(platformPage.getByText('6', { exact: true }).first()).toBeVisible();
+    await expect(platformPage.getByText('3', { exact: true }).first()).toBeVisible();
+    await expect(platformPage.getByText('2', { exact: true }).first()).toBeVisible();
     const guideButtons = platformPage.locator('[data-testid^="guide-index-"]');
-    await expect(guideButtons).toHaveCount(15);
+    await expect(guideButtons).toHaveCount(3);
     const slugs = await guideButtons.evaluateAll(nodes => nodes.map(node => node.dataset.testid.replace('guide-index-', '')));
     for (const slug of slugs) {
       const response = await platformPage.goto(`${baseUrl}/platform/guides/${slug}`);
@@ -84,13 +85,13 @@ test('published guides and current platform capabilities', async ({ browser }) =
   await scenario('Guide search, filters, deep links, dark theme, and mobile layout', async () => {
     await platformPage.goto(`${baseUrl}/platform/guides`);
     const search = platformPage.getByTestId('guide-search');
-    await search.fill('financial');
-    await expect(platformPage.locator('[data-testid^="guide-index-"]')).toHaveCount(5);
+    await search.fill('dashboard');
+    await expect(platformPage.locator('[data-testid^="guide-index-"]')).toHaveCount(1);
     await search.fill('no-guide-can-match-this');
     await expect(platformPage.getByText('No published guides match this search.')).toBeVisible();
     await platformPage.getByRole('button', { name: 'Clear filters' }).click();
-    await platformPage.getByRole('button', { name: 'Demo guides', exact: true }).click();
-    await expect(platformPage.locator('[data-testid^="guide-index-"]')).toHaveCount(4);
+    await platformPage.getByRole('button', { name: 'Administration', exact: true }).click();
+    await expect(platformPage.locator('[data-testid^="guide-index-"]')).toHaveCount(1);
     await platformPage.getByLabel('Toggle theme').click();
     await expect(platformPage.locator('html')).toHaveClass(/dark/);
     await platformPage.setViewportSize({ width: 390, height: 844 });
@@ -107,18 +108,24 @@ test('published guides and current platform capabilities', async ({ browser }) =
     const tenantPage = await tenantContext.newPage();
     await login(
       tenantPage,
-      tenantCredentials.tenant_admins.acme,
-      tenantCredentials.shared_password,
+      tenantAdmin.email,
+      tenantAdmin.password,
       '/dashboard',
     );
     await expect(tenantPage.getByRole('link', { name: 'User Guides' })).toHaveCount(0);
     await tenantPage.goto(`${baseUrl}/platform/guides`);
     await tenantPage.waitForURL(url => url.pathname === '/dashboard');
-    const apiStatus = await tenantPage.evaluate(async () => {
+    await tenantPage.goto(`${baseUrl}/guides`);
+    await tenantPage.waitForURL(url => url.pathname === '/dashboard');
+    const apiStatuses = await tenantPage.evaluate(async () => {
       const token = localStorage.getItem('access_token');
-      return (await fetch('/api/platform/guides', { headers: { Authorization: `Bearer ${token}` } })).status;
+      const headers = { Authorization: `Bearer ${token}` };
+      return {
+        platform: (await fetch('/api/platform/guides', { headers })).status,
+        removedGeneral: (await fetch('/api/guides', { headers })).status,
+      };
     });
-    expect(apiStatus).toBe(403);
+    expect(apiStatuses).toEqual({ platform: 403, removedGeneral: 404 });
     await tenantContext.close();
   });
 
@@ -127,8 +134,8 @@ test('published guides and current platform capabilities', async ({ browser }) =
   monitor(tenantPage);
   await login(
     tenantPage,
-    tenantCredentials.tenant_admins.acme,
-    tenantCredentials.shared_password,
+    tenantAdmin.email,
+    tenantAdmin.password,
     '/dashboard',
   );
 

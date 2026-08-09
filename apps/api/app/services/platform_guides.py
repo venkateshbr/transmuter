@@ -90,7 +90,7 @@ def _rewrite_guide_links(html: str) -> str:
         filename = Path(match.group("href").split("#", 1)[0]).name
         fragment = f"#{match.group('href').split('#', 1)[1]}" if "#" in match.group("href") else ""
         slug = _SLUG_BY_FILENAME.get(filename)
-        return f'href="/guides/{slug}{fragment}"' if slug else match.group(0)
+        return f'href="/platform/guides/{slug}{fragment}"' if slug else match.group(0)
 
     return re.sub(r'href="(?P<href>[^"]+\.md(?:#[^"]*)?)"', replace, html)
 

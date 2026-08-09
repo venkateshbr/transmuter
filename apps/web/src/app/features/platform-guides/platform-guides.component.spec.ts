@@ -35,7 +35,7 @@ describe('PlatformGuidesComponent', () => {
           useValue: {
             get: (path: string) => {
               getCalls.push(path);
-              if (path === '/guides') return of({ items });
+              if (path === '/platform/guides') return of({ items });
               const item = items.find(candidate => path.endsWith(candidate.slug)) || items[0];
               return of({ ...item, html: '<h1>Source title</h1><h2>Workflow</h2><table><tr><td>Evidence</td></tr></table>' });
             },
@@ -63,7 +63,7 @@ describe('PlatformGuidesComponent', () => {
     fixture.detectChanges();
 
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(getCalls).toEqual(['/guides', '/guides/administration']);
+    expect(getCalls).toEqual(['/platform/guides', '/platform/guides/administration']);
     expect(compiled.textContent).toContain('User guides and tutorials');
     expect(compiled.textContent).toContain('Transmuter Administration Guide');
     expect(compiled.querySelector('[data-testid="published-guide"] h2')).toBeTruthy();
@@ -82,8 +82,8 @@ describe('PlatformGuidesComponent', () => {
     component.openGuide('user-operations');
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(getCalls.at(-1)).toBe('/guides/user-operations');
-    expect(navigateCalls.at(-1)?.[0]).toEqual(['/guides', 'user-operations']);
+    expect(getCalls.at(-1)).toBe('/platform/guides/user-operations');
+    expect(navigateCalls.at(-1)?.[0]).toEqual(['/platform/guides', 'user-operations']);
     expect(component.guide().title).toBe('Transmuter User Operations Guide');
   });
 });

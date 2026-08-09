@@ -1,8 +1,8 @@
 # Transmuter Administration Guide
 
-Last reviewed: 2026-08-08
+Last reviewed: 2026-08-09
 
-This is the canonical guide for platform administrators, tenant administrators, Transformation Office administrators, finance leads, and governance leads. It explains configuration and control features using one worked tenant, **ACME Industrial Services**. For daily portfolio work use the [User Operations Guide](transmuter-user-operations-guide.md); for interpretation and customization use the [Dashboard and Reporting Guide](transmuter-dashboard-reporting-guide.md).
+This is the canonical guide for platform administrators supporting tenant administrators, Transformation Office administrators, finance leads, and governance leads. It is published in-product only in the **Platform Admin → User Guides** library and explains configuration and control features using one worked tenant, **ACME Industrial Services**. For daily portfolio work use the [User Operations Guide](transmuter-user-operations-guide.md); for interpretation and customization use the [Dashboard and Reporting Guide](transmuter-dashboard-reporting-guide.md).
 
 ## 1. Administration boundaries
 
@@ -227,7 +227,137 @@ For ACC-101:
 
 Configure gate approvers and criteria before initiatives submit. Use Meetings for recurring governance forums, agendas, attendees, live sessions, decisions, transcripts, and resulting action items.
 
-If Microsoft 365 is enabled, complete organizer consent and verify tenant policy permits the intended calendar, Teams, and transcript functions. Native Transmuter meetings remain available if the external integration is unavailable.
+### 8.1 Microsoft 365 connector architecture
+
+The connector uses one delegated Microsoft organizer account per Transmuter
+tenant. That identity creates and updates Outlook calendar events, generates
+Teams join links, cancels synchronized events, and retrieves a transcript after
+Microsoft has finished processing it. Meeting users use the shared connection
+but cannot view, replace, or disconnect its credentials.
+
+The connector is optional. Native agendas, attendance, notes, actions,
+decisions, risks, manual `.txt` transcript import, minutes, and meeting
+completion continue to work when Microsoft 365 is disconnected or unavailable.
+
+### 8.2 Register Transmuter in Microsoft Entra
+
+An Entra application administrator and the Transmuter environment operator
+complete these steps before a tenant administrator can connect an organizer:
+
+1. In the Microsoft Entra admin center, open **Identity → Applications → App
+   registrations** and create a registration for the intended organizational
+   directory. Record its **Application (client) ID** and **Directory (tenant)
+   ID**.
+2. Under **Authentication**, add a **Web** redirect URI. It must exactly equal:
+
+   ```text
+   https://<transmuter-hostname>/api/meeting-integrations/microsoft/oauth/callback
+   ```
+
+   For development this is
+   `https://transmuter-dev.ishirock.tech/api/meeting-integrations/microsoft/oauth/callback`.
+   Production uses its own hostname and must be configured separately. Do not
+   share callback URLs, encryption context, or stored connections across
+   environments.
+3. Under **Certificates & secrets**, create a client secret under the
+   organization's rotation policy. Copy its value once into the approved secret
+   store; never put it in Transmuter documentation, GitHub, screenshots, or a
+   tenant-facing form.
+4. Under **API permissions → Microsoft Graph → Delegated permissions**, add
+   exactly:
+
+   | Permission | Why Transmuter requests it |
+   |---|---|
+   | `User.Read` | Verify the organizer identity returned by Microsoft. |
+   | `Calendars.ReadWrite` | Create, update, and cancel organizer calendar events and Teams invitations. |
+   | `OnlineMeetings.Read` | Resolve the synchronized online meeting. |
+   | `OnlineMeetingTranscript.Read.All` | Retrieve a completed Teams transcript. |
+
+5. Review the permissions with the Microsoft 365 security owner. Use **Grant
+   admin consent** when the directory's consent policy or the requested
+   permission requires it. Granting consent does not override Conditional
+   Access, organizer assignment, Teams licensing, meeting policy, or transcript
+   policy.
+
+Microsoft references: [register an application](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app),
+[redirect URI restrictions](https://learn.microsoft.com/en-us/entra/identity-platform/reply-url),
+[Graph permissions](https://learn.microsoft.com/en-us/graph/permissions-reference),
+and [application consent](https://learn.microsoft.com/en-us/entra/identity-platform/application-consent-experience).
+
+### 8.3 Configure the Transmuter environment
+
+Set these values in the environment's protected runtime configuration and
+redeploy/restart the API. The values must describe the same Entra registration:
+
+```text
+APP_PUBLIC_URL=https://<transmuter-hostname>
+MICROSOFT_GRAPH_TENANT_ID=<directory-tenant-id>
+MICROSOFT_GRAPH_CLIENT_ID=<application-client-id>
+MICROSOFT_GRAPH_CLIENT_SECRET=<secret-store-reference/value>
+MICROSOFT_GRAPH_REDIRECT_URI=https://<transmuter-hostname>/api/meeting-integrations/microsoft/oauth/callback
+MICROSOFT_GRAPH_SCOPES="openid profile offline_access User.Read Calendars.ReadWrite OnlineMeetings.Read OnlineMeetingTranscript.Read.All"
+ENCRYPTION_KEY=<environment-specific secret of at least 32 bytes>
+```
+
+Transmuter rejects a non-HTTPS public origin, a callback that differs from
+`APP_PUBLIC_URL`, a non-canonical tenant/client ID, missing or additional Graph
+scopes, and a weak encryption key. Development and production should use
+separate app registrations or, at minimum, independently reviewed credentials
+and callback configuration.
+
+### 8.4 Connect the tenant organizer
+
+1. Sign in to the tenant as a **Tenant Administrator** or **Transformation
+   Office** user with tenant-setup permission.
+2. Open **Admin → Microsoft 365**. Confirm the page says the provider is
+   configured; a disabled Connect button means the environment configuration is
+   incomplete.
+3. Choose **Connect Microsoft 365**.
+4. Microsoft opens in the same browser. Sign in as the service account or named
+   organizer approved for transformation-governance meetings. Review the
+   organization name, application, and requested permissions before consenting.
+5. After Microsoft redirects to Transmuter, return to **Admin → Microsoft 365**
+   and confirm the organizer address, **Connected** status, and updated time.
+   Tokens are encrypted at rest and are never displayed in the UI.
+
+ACME example: connect `transformation.office@acme.example` as the central
+organizer. Do not connect Maya Chen's personal account merely because she owns
+ACC-101; the connection is shared by every permitted meeting workflow in the
+ACME tenant.
+
+### 8.5 Validate invitations and transcripts
+
+1. Create a dated test meeting with at least one attendee.
+2. Open the meeting and choose **Sync Invite** or **Create Teams Invite**.
+   Confirm the organizer, attendee selection, Teams join URL, and synchronized
+   status. Change the meeting time once and synchronize again to verify update
+   permission.
+3. Join the meeting using the Teams link and start transcription in accordance
+   with the organization's participant-notice, retention, and recording policy.
+4. After the meeting and after Microsoft has processed the transcript, open the
+   Transmuter live session, choose **Import transcript → Sync from Microsoft**,
+   and review the returned text before using extraction or draft minutes.
+5. Cancel the disposable meeting and confirm the synchronized Microsoft event
+   is cancelled. Remove any test transcript or meeting data according to the
+   tenant's validation procedure.
+
+Transcript availability is not immediate and depends on Microsoft licensing,
+meeting type, organizer identity, transcription policy, and processing status.
+If it is not ready, wait and retry; use manual `.txt` import when operationally
+necessary.
+
+### 8.6 Reconnect, rotate, or disconnect
+
+- Choose **Reconnect organizer** after a secret/configuration rotation, revoked
+  consent, password/security event, or `reconnect required` status.
+- Choose **Disconnect** only after confirming no near-term meeting requires
+  invite updates or transcript synchronization. New Microsoft operations stop;
+  native Transmuter meeting data remains available.
+- Reconnecting must use the same approved organizer unless the tenant has
+  governed an organizer change. Verify existing future events after changing
+  identity; Transmuter does not silently transfer Microsoft event ownership.
+- Review the Entra enterprise application's sign-in, consent, and audit logs as
+  part of periodic access certification. Rotate client secrets before expiry.
 
 ## 9. AI and integration controls
 
@@ -254,4 +384,9 @@ AI features are advisory and must degrade gracefully. Database writes require a 
 | Financial total appears wrong | Currency, fiscal year, scenario, category, as-of date, and initiative financial scope |
 | Layout will not publish | User must be Transformation Office or tenant administrator; required widgets must remain visible |
 | Dashboard has no actuals | Benefit/cost actual records, validation status, and selected period |
-| Teams/transcript action fails | Organizer consent, Microsoft policy, and integration health; continue with native meeting workflow |
+| Connect Microsoft 365 is disabled | Environment operator must verify the seven exact scopes, HTTPS public URL, callback URI, tenant/client IDs, client secret, and encryption key. |
+| Microsoft reports “Need admin approval” | Entra administrator must review the declared delegated permissions and the directory's consent policy; do not broaden scopes as a workaround. |
+| Authorization returns `consent invalid` | Confirm the correct Entra tenant and application, organizer identity, complete consent, and unchanged callback URI, then reconnect. |
+| Connector says reconnect required | Use **Admin → Microsoft 365 → Reconnect organizer**; verify consent was not revoked and the environment fingerprint did not change unexpectedly. |
+| Teams invitation fails | Confirm a connected organizer, attendee records, organizer calendar/Teams license, Conditional Access, and calendar/meeting policy. Native meeting work remains available. |
+| Transcript is not available | Confirm the invite was synchronized, transcription was enabled and completed, the organizer owns the online meeting, Microsoft processing has finished, and transcript policy permits access. Retry later or import reviewed `.txt` text. |
