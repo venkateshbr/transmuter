@@ -36,6 +36,76 @@ Deployment note:
 
 ## Current Release Entries
 
+### 2026-08-09 - Functional Platform Remediation
+
+Status: deployed to development; source, schema, security, API, browser, and CI
+acceptance complete; production excluded pending explicit founder instruction
+
+GitHub tracking:
+
+- Parent issue `#516`; requirements `#520`; architecture `#518`; design `#517`;
+  backend `#519`; frontend `#523`; Prahari `#522`; Aksha `#524`; Sthira `#521`.
+- PR `#525` from `feat/516-functional-remediation`.
+- Clean pre-change release baseline `v1.3.0` at `66232af`.
+- Functional implementation `7776af4`; deployment corrections `e9ae42a`,
+  `b2fd3f4`, and `c2f54e9`.
+
+Delivered scope:
+
+- Added atomic exactly-once AI proposal confirmation, cancellation, durable
+  failure evidence, cross-tenant isolation, expiry, and UI Confirm/Reject
+  controls; grounded generated minutes at claim level against safe transcript
+  segments.
+- Retired active `financial_entries` probes, resolved reporting through unique
+  tenant semantic roles, projected compatibility output from clean metric
+  values, surfaced missing required roles, and moved authoritative Control Tower
+  variance/status calculations to backend Decimal strings.
+- Completed stable pipeline sorting/pagination/archive states, dashboard layout
+  announcements, and Roadmap scheduled/unscheduled/invalid/dependency/cycle
+  states without changing Initiative Portfolio behavior.
+- Updated the consolidated platform-admin guides and architecture/audit records.
+
+Validation:
+
+- Focused backend suite passed `166` tests; the final changed-file slice passed
+  `76` tests and the complete meeting-integration file passed `59` tests.
+  Ruff lint/format and mypy passed.
+- Frontend passed `45` tests across 12 files and its production build passed.
+- GitHub Actions run `31305731883` passed backend, frontend, secret scan,
+  workflow-spec, and agent-evaluation gates.
+- The wider local backend run passed `622` tests with `33` skips; remaining
+  errors/failures require unavailable external credentials or are unrelated
+  pre-existing harness failures, so it is not represented as a full-suite pass.
+- Real deployed API checks returned 11 dashboard initiatives, eight operational
+  widgets, 33 milestones, two disjoint stable pipeline pages, and 25 clean-model
+  export rows. AI cancel/confirm conflict and Northstar-to-ACME isolation passed;
+  exact disposable ledger rows were removed.
+- Real Playwright checks passed Operational/Financial dashboards, all four
+  operating navigation groups, dashboard resize announcement with cancelled
+  unsaved state, 33 Roadmap milestone controls and dependency detail panels,
+  pipeline keyboard expansion, and normal-user guide denial. Zero browser page
+  errors were observed. The ACME tenant's missing semantic-role warning was
+  correctly explicit.
+
+Development deployment:
+
+- Environment: `https://transmuter-dev.ishirock.tech`.
+- Applied only to `transmuter_dev`:
+  `supabase/migrations/20260531000001_ai_copilot_actions.sql` with SHA-256
+  `bcca06c2b479ff20a3b6b8e0f874d1d0f905f7fffb757e774e6fa2152d44a817`.
+- Schema job `transmuter-schema-dev-20260809171028` passed. Hostinger Docker
+  actions `108504254`, `108505910`, and `108506017` reported success while
+  retaining stale private-source images. The documented exact-source fallback
+  action `108506352` verified the commit-pinned archive and file checksums,
+  rebuilt only `/docker/transmuter-dev`, preserved the environment and volumes,
+  and passed public health/OpenAPI validation. The temporary deployment project
+  was deleted afterward.
+
+Production validation:
+
+- Not run. Production code and schema remain unchanged. Do not promote without
+  an explicit founder instruction.
+
 ### 2026-08-09 - Platform Design and Traceability Guide
 
 Status: deployed to development; source, API, UI, security, and real browser

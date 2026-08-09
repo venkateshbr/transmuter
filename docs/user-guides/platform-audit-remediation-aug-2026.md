@@ -3,7 +3,8 @@
 **Assessed:** 9 August 2026, 13:50 SGT  
 **Assessment scope:** functional subset derived from the complete source, schema, UI, API, test, and documentation review  
 **Active remediation scope:** functional correctness and user-facing consistency that can be implemented, migrated, and accepted in development  
-**Status:** implementation active on `feat/516-functional-remediation`; production remains excluded
+**Status:** implemented and accepted in development on `feat/516-functional-remediation`; production remains excluded
+
 **Delivery tracking:** parent #516; Netra #520; Vastu #518; Chitra #517; Karya #519; Rupa #523; Prahari #522; Aksha #524; Sthira #521  
 **Guardrail:** production, capacity/resource planning, product expansion, and broad infrastructure modernization are outside this active plan
 
@@ -38,6 +39,40 @@ The functional implementation order is:
 The original full-platform findings remain below as audit evidence. Only the
 items mapped into the functional roadmap in section 8 are approved planning
 scope for the next implementation batch.
+
+### Development implementation outcome
+
+The F1–F6 functional scope is implemented under PR `#525` and deployed to
+`https://transmuter-dev.ishirock.tech`. The pre-change baseline is release
+`v1.3.0` at `66232af`; functional runtime commit `c2f54e9` contains the reviewed
+application and deployment fixes. Production code and schema were not changed.
+
+| Package | Development outcome |
+|---|---|
+| F0 | Revalidated the reorganized menus, Operational and Financial Dashboards, unchanged Initiative Portfolio boundary, platform-admin-only guides, tenant-owned metrics, and protected-tenant safeguards. |
+| F1 | Applied `20260531000001_ai_copilot_actions.sql` only to `transmuter_dev`; confirmation claims the draft atomically before execution, cancellation executes nothing, failures are durable, and another tenant receives `404`. Minutes claims now require safe claim-level transcript grounding. |
+| F2 | Active finance paths use `financial_metric_values` and explicit semantic roles; removed-table probing is gone, required-role gaps are visible, and authoritative Control Tower variance/status values come from backend Decimal calculations as strings. |
+| F3 | Entry remains in Transformation, Financial, or Governance Operations; dashboards summarize and drill through. Existing route aliases remain stable and configuration/dependency failures are explicit. |
+| F4 | Dashboard widgets retain drag-and-drop plus accessible move, resize, hide, restore, save, publish, reset, and polite announcements. Roadmap Explorer renders scheduled spans, point milestones, dependency connectors, invalid/missing-schedule states, cycles, filters, a keyboard-operable register, and milestone detail panels. |
+| F5 | Pipeline sort/pagination uses stable `id` ordering, preserves list state, distinguishes loading/error/empty states, and exposes permission-scoped archive/restore with live announcements and keyboard-operable rows. |
+| F6 | Focused developer suites, production frontend build, CI, real deployed API, cross-tenant API, and real deployed browser journeys passed; evidence and canonical guides were reconciled. |
+
+Deployed API evidence used 11 deterministic ACME initiatives, 33 milestones,
+eight operational layout widgets, two disjoint pipeline pages, and 25 clean-model
+financial export rows. A disposable action-ledger row was cancelled through the
+real API; a later confirmation returned conflict, no initiative was created,
+and the row was removed after the test. A Northstar user could not cancel the
+ACME row. Browser evidence rendered the operational layout, Financial
+Dashboard, 33 Roadmap milestone controls with dependency connectors and detail
+panels, pipeline groups with Enter/Space expansion, and normal-user guide-route
+redirection. Dashboard resize was announced and the unsaved edit was cancelled.
+
+The ACME fixture visibly reports missing `revenue_uplift` and
+`gross_profit_uplift` semantic roles. This is the intended explicit
+configuration state for a pre-catalogue tenant, not a silent fallback. A finance
+administrator must bind or create the required tenant metrics before relying on
+role-dependent reports; existing financial history is not rewritten
+automatically.
 
 ### Maturity summary
 
@@ -197,9 +232,9 @@ section 8; all other findings are deferred without being dismissed.
 
 | Topic | Conflicting truths | Required decision |
 |---|---|---|
-| AI actions | Source expects `ai_copilot_actions`; development lacks the table. | Apply and verify the existing canonical migration in development. |
-| Finance | Clean model is canonical; `financial_entries` probes remain. | Retire compatibility after output/data characterization. |
-| Precision | API preserves decimals; browser calculates some variances. | Backend owns every authoritative result. |
+| AI actions | Development now has the ledger and verified HITL transitions; production intentionally does not. | Keep the environment delta explicit until separately authorized promotion. |
+| Finance | Clean model is canonical; active removed-table probes were retired. | Keep compatibility-shaped outputs derived from clean metric values until clients migrate. |
+| Precision | Backend owns authoritative Control Tower variance/status results. | Keep browser number conversion limited to chart geometry. |
 | Navigation | Menus use three Operations domains; routes/config retain older taxonomy. | Keep stable route aliases; change only broken user behavior. |
 | Reports | New and legacy views coexist. | Label source-of-truth, projection, drill-through and deprecated views. |
 | CI | Workflow may be green; acceptance may be excluded or reduced to three tests. | Protected releases require deterministic real acceptance. |
