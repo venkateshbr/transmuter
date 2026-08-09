@@ -32,6 +32,7 @@ Local bundle layout:
   /docker/transmuter/docker-compose.yml  Compose entrypoint staged by this script
   /docker/transmuter/.env                Runtime env file copied from infra/hostinger/.env
   /docker/transmuter/apps/...            Minimal app bundle needed to build containers
+  /docker/transmuter/docs/...            Published guide sources used by the API image
   /docker/transmuter/domain_packs/...    API build input
   /docker/transmuter/infra/hostinger/... Hostinger helper scripts and docs
 
@@ -121,7 +122,9 @@ HOSTINGER_EXCLUDES=(
 DEPLOY_DIR_PARENT="$(dirname "${DEPLOY_DIR}")"
 mkdir -p "${DEPLOY_DIR_PARENT}"
 rm -rf "${DEPLOY_DIR}"
-mkdir -p "${DEPLOY_DIR}/apps/api" "${DEPLOY_DIR}/apps/web" "${DEPLOY_DIR}/domain_packs" "${DEPLOY_DIR}/infra/hostinger" "${DEPLOY_DIR}/integrations/hermes"
+mkdir -p "${DEPLOY_DIR}/apps/api" "${DEPLOY_DIR}/apps/web" "${DEPLOY_DIR}/docs" \
+  "${DEPLOY_DIR}/domain_packs" "${DEPLOY_DIR}/infra/hostinger" \
+  "${DEPLOY_DIR}/integrations/hermes"
 
 echo "Staging Transmuter bundle locally into ${DEPLOY_DIR}"
 echo "WARNING: infra/hostinger/deploy.sh is a legacy VPS-local fallback; routine deploys use deploy-remote.sh."
@@ -132,6 +135,9 @@ rsync -az --delete "${APP_EXCLUDES[@]}" \
 
 rsync -az --delete "${APP_EXCLUDES[@]}" \
   "${REPO_ROOT}/apps/web/" "${DEPLOY_DIR}/apps/web/"
+
+rsync -az --delete "${APP_EXCLUDES[@]}" \
+  "${REPO_ROOT}/docs/" "${DEPLOY_DIR}/docs/"
 
 rsync -az --delete "${APP_EXCLUDES[@]}" \
   "${REPO_ROOT}/domain_packs/" "${DEPLOY_DIR}/domain_packs/"
