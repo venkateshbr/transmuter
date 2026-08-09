@@ -3,6 +3,7 @@
 Status: Implemented and promoted to production
 Owner role: Vishwa
 Date: 2026-06-20
+Last reviewed against implementation: 2026-08-09
 Scope: Historical product, architecture, data model, API, UI, reporting, and acceptance plan for the top-level `/shared-costs` capability.
 
 Implementation note: the configurable allocation engine was delivered in issue
