@@ -3,7 +3,7 @@
 **Assessed:** 9 August 2026, 13:50 SGT  
 **Assessment scope:** functional subset derived from the complete source, schema, UI, API, test, and documentation review  
 **Active remediation scope:** functional correctness and user-facing consistency that can be implemented, migrated, and accepted in development  
-**Status:** plan only; implementation begins only after the relevant SDLC issues are in progress  
+**Status:** implementation active on `feat/516-functional-remediation`; production remains excluded
 **Delivery tracking:** parent #516; Netra #520; Vastu #518; Chitra #517; Karya #519; Rupa #523; Prahari #522; Aksha #524; Sthira #521  
 **Guardrail:** production, capacity/resource planning, product expansion, and broad infrastructure modernization are outside this active plan
 
@@ -231,6 +231,75 @@ dependency rules. Angular owns interaction and presentation. Dashboards
 summarize and drill through; operations own entry/workflow; reports reconcile
 and export. Service-role access is a reviewed exception. Every environment can
 state exactly which code, schema and evidence it runs.
+
+### 7.1 Binding implementation contracts
+
+These contracts turn the audit findings into narrow changes. They preserve
+stable routes and passing functionality rather than introducing a parallel
+dashboard, finance engine, or AI workflow.
+
+#### AI action ledger
+
+- A proposed action is persisted as `draft`; no operational service is called
+  while it remains a draft.
+- Confirmation revalidates tenant, actor, expiry, capability, payload hash, and
+  guardrails, then atomically changes `draft` to `confirmed` before executing.
+  A second confirmer receives conflict and cannot execute the action twice.
+- Execution success stores its result. Execution failure stores `failed` and a
+  non-sensitive reason. Rejection atomically changes `draft` to `cancelled` and
+  executes nothing.
+- Ledger reads remain tenant-and-user scoped. Browser credentials cannot insert
+  or update ledger rows; only the reviewed backend service-role path can do so.
+
+#### Grounded meeting minutes
+
+- Model-produced decisions, actions, risks, assumptions, parking items, and
+  discussion summaries survive only when the cited evidence is found in a
+  single captured source segment and the segment supports the claim's critical
+  facts.
+- Critical facts include numbers, money, percentages, dates, owners, priority,
+  status, negation, and approval/commitment language. Evidence from unrelated
+  sentences cannot be combined into a stronger claim.
+- Deterministic meeting records captured by the platform remain trusted inputs;
+  unsupported model output is removed without blocking manual minutes.
+
+#### Authoritative finance
+
+- `financial_metric_values`, active tenant metric definitions, and financial
+  scenarios are the reporting source. Consumers resolve meaning through unique
+  `semantic_role` values, never labels and only through keys as an explicit
+  legacy import boundary.
+- A missing or ambiguous required semantic role is a visible configuration
+  error. It is never silently replaced with the first matching display metric.
+- The intentionally removed `financial_entries` table is not queried by active
+  reporting, dashboard, AI-snapshot, or demo-seed paths. Compatibility-shaped
+  projections may keep their API field names until clients migrate, but must be
+  derived directly from the clean model.
+- Backend `Decimal` calculations return money, ratios, deltas, and rollups as
+  strings. Angular may convert bounded values only to render chart geometry;
+  displayed financial results use backend values.
+
+#### Dashboard, roadmap, and operations
+
+- Operations pages own create/edit/approve/archive actions. Dashboards contain
+  summaries, layout controls, and drill-through links, not duplicate ledgers.
+- Every changed surface distinguishes loading, true empty, filtered empty,
+  forbidden, dependency-unavailable, and request failure where applicable.
+- Widget move, resize, hide, restore, save, publish, and reset have keyboard or
+  touch-equivalent controls. Move/resize results announce the widget position
+  and size through a polite live region.
+- Roadmap bars and milestone markers remain native keyboard-activatable
+  controls. Partial/missing dates and invalid dependencies produce explicit
+  alternatives instead of a blank chart.
+
+#### Initiative pipeline
+
+- Server-side filters, sorting, and pagination use a stable secondary `id`
+  order so equal primary values cannot skip or repeat between pages.
+- Archive/restore remains tenant scoped and capability checked. URL state is
+  the browser source for filters, sort, page, page size, and archived inclusion.
+- Active operational selectors and summaries exclude archived initiatives by
+  default; explicit archive-management views may include them.
 
 ## 8. Development-first functional implementation roadmap
 

@@ -9,9 +9,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from supabase import Client
+
+from app.repositories.financial import FinancialRepository
 
 SCENARIO_START = date(2026, 1, 1)
 SCENARIO_END = date(2028, 12, 31)
@@ -578,33 +580,15 @@ def _seed_milestones(
 
 
 def _seed_financial_entries(client: Client, tenant_id: str, initiative_ids: dict[str, str]) -> None:
+    repository = FinancialRepository(client, UUID(tenant_id))
     for initiative in INITIATIVES:
         iid = initiative_ids[initiative.label]
+        rows: list[dict[str, object]] = []
         for year in (2026, 2027, 2028):
             for quarter in (1, 2, 3, 4):
-                existing = (
-                    client.table("financial_entries")
-                    .select("id")
-                    .eq("tenant_id", tenant_id)
-                    .eq("initiative_id", iid)
-                    .eq("year", year)
-                    .eq("quarter", quarter)
-                    .execute()
-                )
                 row = _financial_row(initiative, year, quarter)
-                payload = {
-                    "tenant_id": tenant_id,
-                    "initiative_id": iid,
-                    **row,
-                }
-                if existing.data:
-                    client.table("financial_entries").update(payload).eq(
-                        "id", existing.data[0]["id"]
-                    ).execute()
-                else:
-                    client.table("financial_entries").insert(
-                        {"id": str(uuid4()), **payload}
-                    ).execute()
+                rows.append(row)
+        repository.upsert_entries_batch(iid, rows)
 
 
 def _seed_cost_lines(client: Client, tenant_id: str, initiative_ids: dict[str, str]) -> None:

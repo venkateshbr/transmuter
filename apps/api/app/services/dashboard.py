@@ -4,6 +4,7 @@ from uuid import UUID
 
 from app.core.rbac import ROLE_WORKSTREAM_LEAD
 from app.repositories.dashboard import DashboardRepository
+from app.domain.financial_semantics import missing_semantic_roles, project_financial_entries
 
 
 class DashboardService:
@@ -107,6 +108,9 @@ class DashboardService:
             initiative_ids,
             value_matrix.get("selected_year"),
         )
+        missing_roles = missing_semantic_roles(
+            metric_definitions, {"gross_profit_uplift", "revenue_uplift"}
+        )
 
         # 7. Other data
         my_milestones = self.repo.get_my_milestones(user_id)
@@ -182,6 +186,10 @@ class DashboardService:
                 "priorities": [{"id": v, "name": v.title()} for v in priority_values],
                 "tags": [{"id": v, "name": self._label(v)} for v in tag_values],
             },
+            "financial_configuration_errors": [
+                f"Required financial semantic role is not configured: {role}."
+                for role in missing_roles
+            ],
         }
 
     def generate_executive_summary(
@@ -663,70 +671,7 @@ class DashboardService:
         metric_definitions: list[dict[str, Any]],
         scenarios: list[dict[str, Any]],
     ) -> list[dict[str, Any]]:
-        def _dec(value: object) -> Decimal:
-            return Decimal(str(value)) if value is not None else Decimal("0")
-
-        suffix_by_key = {"plan_base": "base", "plan_high": "high", "actual": "actual"}
-        scenario_suffix_by_id: dict[str, str] = {}
-        for row in scenarios:
-            if not row.get("is_active", True):
-                continue
-            suffix = suffix_by_key.get(str(row.get("key")))
-            if suffix and row.get("id"):
-                scenario_suffix_by_id[str(row["id"])] = suffix
-
-        definitions_by_id = {
-            str(row["id"]): row
-            for row in metric_definitions
-            if row.get("is_active", True) and row.get("aggregation") != "formula"
-        }
-        grouped: dict[tuple[str, int, int | None, int | None], dict[str, Any]] = {}
-
-        for row in metric_values:
-            definition = definitions_by_id.get(str(row.get("metric_definition_id")))
-            suffix = scenario_suffix_by_id.get(str(row.get("scenario_id")))
-            if not definition or not suffix or not definition.get("is_benefit"):
-                continue
-            initiative_id = row.get("initiative_id")
-            year = row.get("year")
-            if not initiative_id or year is None:
-                continue
-            month = int(row["month"]) if row.get("month") is not None else None
-            quarter = (
-                int(row["quarter"])
-                if row.get("quarter") is not None
-                else (((month - 1) // 3) + 1 if month is not None else None)
-            )
-            key = (
-                str(initiative_id),
-                int(year),
-                quarter,
-                month,
-            )
-            entry = grouped.setdefault(
-                key,
-                {
-                    "initiative_id": str(initiative_id),
-                    "year": int(year),
-                    "quarter": quarter,
-                    "month": month,
-                    "revenue_uplift_base": Decimal("0"),
-                    "revenue_uplift_high": Decimal("0"),
-                    "revenue_uplift_actual": Decimal("0"),
-                    "gm_uplift_base": Decimal("0"),
-                    "gm_uplift_high": Decimal("0"),
-                    "gm_uplift_actual": Decimal("0"),
-                },
-            )
-            amount = _dec(row.get("value"))
-            benefit_class = str(definition.get("benefit_class") or "").lower()
-            metric_key = str(definition.get("key") or "")
-            if benefit_class == "revenue" or metric_key == "revenue_uplift":
-                entry[f"revenue_uplift_{suffix}"] += amount
-            else:
-                entry[f"gm_uplift_{suffix}"] += amount
-
-        return list(grouped.values())
+        return project_financial_entries(metric_values, metric_definitions, scenarios)
 
     def _calculate_value_matrix(
         self,

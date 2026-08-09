@@ -31,6 +31,7 @@ from app.domain.kpis import KPICreate
 from app.domain.milestones import MilestoneCreate
 from app.domain.risks import RiskCreate
 from app.services.financial import FinancialService
+from app.domain.financial_semantics import project_financial_entries
 from app.services.initiative import InitiativeService
 from app.services.kpi import KPIService
 from app.services.milestone import MilestoneService
@@ -189,6 +190,12 @@ class CopilotToolRegistry:
             initiative_ids,
         )
         kpi_ids = {row["id"] for row in kpis}
+        financial_entries = project_financial_entries(
+            self._query("financial_metric_values", "*"),
+            self._query("financial_metric_definitions", "*"),
+            self._query("financial_scenarios", "*"),
+            initiative_ids=initiative_ids,
+        )
         return CopilotSnapshot(
             initiatives=initiatives,
             users=users,
@@ -198,10 +205,7 @@ class CopilotToolRegistry:
             kpi_entries=[
                 row for row in self._query("kpi_entries", "*") if row.get("kpi_id") in kpi_ids
             ],
-            financial_entries=self._filter_initiative_rows(
-                self._query_optional("financial_entries", "*"),
-                initiative_ids,
-            ),
+            financial_entries=financial_entries,
             cost_lines=self._filter_initiative_rows(
                 self._query("financial_cost_lines", "*"),
                 initiative_ids,
@@ -505,57 +509,20 @@ class AIService:
                 detail="Action guardrail check failed",
             )
 
-        result: Any
-        action_type = draft.action_type
-        payload = draft.payload
-        if action_type == "create_initiative":
-            result = InitiativeService(
-                self.client, self.current_user.tenant_id, self.current_user.id
-            ).create_initiative(
-                InitiativeCreate(**payload),
-                self.current_user.id,
-            )
-        elif action_type == "create_milestone":
-            result = MilestoneService(
-                self.client, self.current_user.tenant_id, self.current_user.id
-            ).create_milestone(
-                payload["initiative_id"],
-                MilestoneCreate(**payload["data"]),
-            )
-        elif action_type == "create_risk":
-            result = RiskService(
-                self.client, self.current_user.tenant_id, self.current_user.id
-            ).create_risk(
-                payload["initiative_id"],
-                RiskCreate(**payload["data"]),
-            )
-        elif action_type == "create_kpi":
-            result = KPIService(
-                self.client, self.current_user.tenant_id, self.current_user.id
-            ).create_kpi(
-                payload["initiative_id"],
-                KPICreate(**payload["data"]),
-            )
-        elif action_type == "create_cost_line":
-            result = FinancialService(self.client, self.current_user.tenant_id).create_cost_line(
-                payload["initiative_id"],
-                CostLineCreate(**payload["data"]),
-            )
-        elif action_type == "update_financial_entry":
-            entry = FinancialEntryUpdate(**payload["data"])
-            result = FinancialService(
-                self.client, self.current_user.tenant_id
-            ).update_financial_grid(
-                payload["initiative_id"],
-                FinancialGridUpdate(entries=[entry]),
-            )
-        else:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported action"
-            )
-
-        draft.status = "confirmed"
         draft.confirmed_at = datetime.now(UTC)
+        if not self._transition_draft(draft, "confirmed"):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Action already used")
+
+        try:
+            result = self._execute_action(draft)
+        except Exception as exc:
+            self._update_action_status(
+                draft,
+                "failed",
+                {"reason": "execution_failed", "error_type": type(exc).__name__},
+            )
+            raise
+
         result_payload = result.model_dump(mode="json") if hasattr(result, "model_dump") else result
         draft.result = result_payload
         self._update_action_status(draft, "confirmed", result_payload)
@@ -565,6 +532,59 @@ class AIService:
             "message": f"Executed {draft.title}.",
             "result": result_payload,
         }
+
+    def cancel_action(self, action_id: str) -> dict[str, Any]:
+        draft = self._load_action(action_id)
+        if not draft or draft.tenant_id != self.tenant_id or draft.user_id != self.user_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Action not found")
+        if draft.status != "draft":
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Action already used")
+        if draft.expires_at < datetime.now(UTC):
+            self._transition_draft(draft, "expired")
+            raise HTTPException(status_code=status.HTTP_410_GONE, detail="Action expired")
+        if not self._transition_draft(draft, "cancelled"):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Action already used")
+        return {
+            "action_id": action_id,
+            "status": "cancelled",
+            "message": f"Rejected {draft.title}. No changes were made.",
+            "result": None,
+        }
+
+    def _execute_action(self, draft: CopilotDraftAction) -> Any:
+        action_type = draft.action_type
+        payload = draft.payload
+        if action_type == "create_initiative":
+            return InitiativeService(
+                self.client, self.current_user.tenant_id, self.current_user.id
+            ).create_initiative(InitiativeCreate(**payload), self.current_user.id)
+        if action_type == "create_milestone":
+            return MilestoneService(
+                self.client, self.current_user.tenant_id, self.current_user.id
+            ).create_milestone(
+                payload["initiative_id"],
+                MilestoneCreate(**payload["data"]),
+            )
+        if action_type == "create_risk":
+            return RiskService(
+                self.client, self.current_user.tenant_id, self.current_user.id
+            ).create_risk(payload["initiative_id"], RiskCreate(**payload["data"]))
+        if action_type == "create_kpi":
+            return KPIService(
+                self.client, self.current_user.tenant_id, self.current_user.id
+            ).create_kpi(payload["initiative_id"], KPICreate(**payload["data"]))
+        if action_type == "create_cost_line":
+            return FinancialService(self.client, self.current_user.tenant_id).create_cost_line(
+                payload["initiative_id"], CostLineCreate(**payload["data"])
+            )
+        if action_type == "update_financial_entry":
+            entry = FinancialEntryUpdate(**payload["data"])
+            return FinancialService(
+                self.client, self.current_user.tenant_id
+            ).update_financial_grid(
+                payload["initiative_id"], FinancialGridUpdate(entries=[entry])
+            )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported action")
 
     def _answer_query(
         self,
@@ -1398,6 +1418,34 @@ class AIService:
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Action ledger update failed",
             ) from exc
+
+    def _transition_draft(self, draft: CopilotDraftAction, new_status: str) -> bool:
+        patch: dict[str, Any] = {
+            "status": new_status,
+            "confirmed_at": (
+                draft.confirmed_at.isoformat() if new_status == "confirmed" else None
+            ),
+            "updated_at": datetime.now(UTC).isoformat(),
+        }
+        try:
+            result = (
+                self.ledger_client.table("ai_copilot_actions")
+                .update(patch)
+                .eq("tenant_id", self.tenant_id)
+                .eq("user_id", self.user_id)
+                .eq("id", draft.id)
+                .eq("status", "draft")
+                .execute()
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Action ledger update failed",
+            ) from exc
+        if not result or not result.data:
+            return False
+        draft.status = new_status
+        return True
 
     @staticmethod
     def _parse_datetime(value: object) -> datetime | None:

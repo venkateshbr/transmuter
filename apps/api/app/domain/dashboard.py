@@ -1,6 +1,6 @@
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class DashboardSummary(BaseModel):
@@ -29,3 +29,4 @@ class DashboardResponse(BaseModel):
     stage_gate_waterline: dict[str, Any] = {}
     recent_activity: list[dict[str, Any]] = []
     available_filters: dict[str, list[dict[str, Any]]] = {}
+    financial_configuration_errors: list[str] = Field(default_factory=list)

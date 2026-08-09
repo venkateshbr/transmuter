@@ -70,7 +70,7 @@ class InitiativeContextService:
                 "kpis",
                 "kpi_entries",
                 "risks",
-                "financial_entries",
+                "financial_metric_values",
                 "financial_cost_lines",
                 "status_updates",
             ],

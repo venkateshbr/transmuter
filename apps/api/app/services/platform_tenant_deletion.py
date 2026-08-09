@@ -37,7 +37,6 @@ TENANT_OBJECT_GROUPS: Final[dict[str, tuple[str, ...]]] = {
         "financial_config_items",
         "financial_cost_categories",
         "financial_cost_lines",
-        "financial_entries",
         "financial_forecasts",
         "financial_initiative_annual_baselines",
         "financial_metric_catalog_installations",

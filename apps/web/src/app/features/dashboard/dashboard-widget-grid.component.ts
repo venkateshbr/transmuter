@@ -57,6 +57,7 @@ const SIZE_SEQUENCE: DashboardWidgetSize[] = ['small', 'medium', 'wide', 'full']
       @if (message()) {
         <p class="mt-3 text-xs font-semibold" [ngClass]="isError() ? 'text-red-600' : 'text-[var(--t-accent)]'" role="status">{{ message() }}</p>
       }
+      <p class="sr-only" aria-live="polite" aria-atomic="true">{{ layoutAnnouncement() }}</p>
     </section>
 
     <div class="dashboard-widget-grid" [class.is-editing]="editMode()">
@@ -120,6 +121,7 @@ const SIZE_SEQUENCE: DashboardWidgetSize[] = ['small', 'medium', 'wide', 'full']
     .widget-control:hover:not(:disabled) { border-color: var(--t-accent); color: var(--t-accent); }
     .widget-control:disabled { opacity: .35; cursor: not-allowed; }
     .dashboard-widget--dragging { opacity: .45; }
+    @media (prefers-reduced-motion: reduce) { .dashboard-widget--dragging { transition: none; } }
     @media (max-width: 1023px) { .dashboard-widget--small { grid-column: span 6; } .dashboard-widget--wide { grid-column: 1 / -1; } }
     @media (max-width: 767px) { .dashboard-widget { grid-column: 1 / -1; } }
   `],
@@ -139,6 +141,7 @@ export class DashboardWidgetGridComponent implements AfterContentInit {
   protected readonly isError = signal(false);
   protected readonly source = signal<'personal' | 'tenant' | 'system'>('system');
   protected readonly draggedKey = signal<string | null>(null);
+  protected readonly layoutAnnouncement = signal('');
   protected readonly publishRole = signal('viewer');
   protected readonly publishRoles = [
     { key: 'transformation_office', label: 'Transformation Office' },
@@ -215,6 +218,7 @@ export class DashboardWidgetGridComponent implements AfterContentInit {
     reordered.splice(targetIndex, 0, moved);
     this.replaceVisible(reordered);
     this.draggedKey.set(null);
+    this.announcePosition(sourceKey);
   }
 
   protected move(index: number, delta: number): void {
@@ -223,6 +227,7 @@ export class DashboardWidgetGridComponent implements AfterContentInit {
     if (next < 0 || next >= items.length) return;
     [items[index], items[next]] = [items[next], items[index]];
     this.replaceVisible(items);
+    this.announcePosition(items[next].widget_key);
   }
 
   protected cycleSize(key: string): void {
@@ -231,14 +236,19 @@ export class DashboardWidgetGridComponent implements AfterContentInit {
       const next = (SIZE_SEQUENCE.indexOf(item.size) + 1) % SIZE_SEQUENCE.length;
       return { ...item, size: SIZE_SEQUENCE[next] };
     }));
+    const item = this.layout().find(row => row.widget_key === key);
+    const title = this.definition(key)?.widgetTitle || key;
+    if (item) this.layoutAnnouncement.set(`${title} resized to ${this.sizeLabel(item.size)}.`);
   }
 
   protected hide(key: string): void {
     this.layout.update(items => items.map(item => item.widget_key === key ? { ...item, visible: false } : item));
+    this.layoutAnnouncement.set(`${this.definition(key)?.widgetTitle || key} hidden.`);
   }
 
   protected show(key: string): void {
     this.layout.update(items => items.map(item => item.widget_key === key ? { ...item, visible: true } : item));
+    this.announcePosition(key, 'restored');
   }
 
   protected saveLayout(publishAsTenantDefault: boolean): void {
@@ -318,6 +328,16 @@ export class DashboardWidgetGridComponent implements AfterContentInit {
   private replaceVisible(visible: DashboardWidgetLayout[]): void {
     const hidden = this.layout().filter(item => !item.visible);
     this.layout.set(this.renumber([...this.pinRequired(visible), ...hidden]));
+  }
+
+  private announcePosition(key: string, action = 'moved'): void {
+    const items = this.visibleLayout();
+    const position = items.findIndex(item => item.widget_key === key);
+    if (position < 0) return;
+    const title = this.definition(key)?.widgetTitle || key;
+    this.layoutAnnouncement.set(
+      `${title} ${action} to position ${position + 1} of ${items.length}.`
+    );
   }
 
   private pinRequired(items: DashboardWidgetLayout[]): DashboardWidgetLayout[] {

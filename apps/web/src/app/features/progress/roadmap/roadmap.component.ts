@@ -100,12 +100,32 @@ import {
             </div>
           </div>
 
+          @if (dependencyWarnings().length) {
+            <div class="border-b border-[var(--t-amber)] bg-amber-500/10 px-4 py-3" role="status">
+              <p class="text-[10px] font-black uppercase tracking-widest text-amber-700 dark:text-amber-300">Dependency display notice</p>
+              @for (warning of dependencyWarnings(); track warning) {
+                <p class="mt-1 text-xs font-semibold text-[var(--t-text-primary)]">{{ warning }}</p>
+              }
+            </div>
+          }
+
           @if (filteredMilestones().length === 0) {
             <div class="p-12 text-center">
               <span class="material-icons text-3xl text-[var(--t-text-tertiary)]">event_busy</span>
-              <h2 class="mt-3 text-base font-black text-[var(--t-text-primary)]">No milestones match these filters</h2>
-              <p class="mt-1 text-sm text-[var(--t-text-secondary)]">Clear a filter to bring scheduled work back into view.</p>
-              <button type="button" class="btn-secondary mt-4" (click)="resetFilters()">Clear filters</button>
+              <h2 class="mt-3 text-base font-black text-[var(--t-text-primary)]">{{ milestones().length ? 'No milestones match these filters' : 'No milestones have been created' }}</h2>
+              <p class="mt-1 text-sm text-[var(--t-text-secondary)]">{{ milestones().length ? 'Clear a filter to bring scheduled work back into view.' : 'Create milestones from Transformation Management to build the roadmap.' }}</p>
+              @if (milestones().length) {
+                <button type="button" class="btn-secondary mt-4" (click)="resetFilters()">Clear filters</button>
+              } @else {
+                <a routerLink="/progress" class="btn-secondary mt-4 inline-flex">Open milestone operations</a>
+              }
+            </div>
+          } @else if (scheduledMilestones().length === 0) {
+            <div class="p-12 text-center" data-testid="roadmap-no-scheduled-milestones">
+              <span class="material-icons text-3xl text-[var(--t-text-tertiary)]">date_range</span>
+              <h2 class="mt-3 text-base font-black text-[var(--t-text-primary)]">Milestones need schedule dates</h2>
+              <p class="mt-1 text-sm text-[var(--t-text-secondary)]">The matching milestones are listed below, but none has a valid planned start or completion date for the Gantt axis.</p>
+              <a routerLink="/progress" class="btn-secondary mt-4 inline-flex">Schedule milestones</a>
             </div>
           } @else {
             <div class="hidden lg:block">
@@ -129,6 +149,25 @@ import {
                 </button>
               }
             </div>
+            <details class="hidden border-t border-[var(--t-border)] bg-[var(--t-surface)] lg:block">
+              <summary class="cursor-pointer px-4 py-3 text-xs font-black uppercase tracking-widest text-[var(--t-accent)]">Accessible chronological milestone register</summary>
+              <div class="overflow-x-auto">
+                <table class="w-full min-w-[720px] text-left text-xs">
+                  <thead class="bg-[var(--t-surface-raised)] text-[var(--t-text-tertiary)]"><tr><th class="px-4 py-3">Milestone</th><th class="px-4 py-3">Initiative</th><th class="px-4 py-3">Start</th><th class="px-4 py-3">Finish</th><th class="px-4 py-3">Status</th></tr></thead>
+                  <tbody>
+                    @for (milestone of scheduledMilestones(); track milestone.id) {
+                      <tr class="border-t border-[var(--t-border)]">
+                        <td class="px-4 py-3"><button type="button" class="font-black text-[var(--t-accent)]" (click)="selectMilestone(milestone.id)">{{ milestone.name }}</button></td>
+                        <td class="px-4 py-3">{{ milestone.initiative_code }} · {{ milestone.initiative_name }}</td>
+                        <td class="px-4 py-3">{{ milestone.planned_start || 'Not set' }}</td>
+                        <td class="px-4 py-3">{{ milestone.planned_end || milestone.planned_start || 'Not set' }}</td>
+                        <td class="px-4 py-3">{{ label(milestone.status) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </details>
           }
         </section>
 
@@ -276,9 +315,20 @@ export class RoadmapComponent implements OnInit {
     return (this.roadmap()?.initiatives || []).filter(item => ids.has(item.id));
   });
   readonly scheduledMilestones = computed(() => this.filteredMilestones()
-    .filter(item => !!(item.planned_start || item.planned_end))
+    .filter(item => this.validSchedule(item))
     .sort((a, b) => (a.planned_start || a.planned_end || '').localeCompare(b.planned_start || b.planned_end || '')));
-  readonly unscheduledMilestones = computed(() => this.filteredMilestones().filter(item => !item.planned_start && !item.planned_end));
+  readonly unscheduledMilestones = computed(() => this.filteredMilestones().filter(item => !this.validSchedule(item)));
+  readonly dependencyWarnings = computed(() => {
+    const allIds = new Set(this.milestones().map(item => item.id));
+    const scheduledIds = new Set(this.scheduledMilestones().map(item => item.id));
+    const missing = this.dependencies().filter(item => !allIds.has(item.source) || !allIds.has(item.target)).length;
+    const undrawn = this.dependencies().filter(item => allIds.has(item.source) && allIds.has(item.target) && (!scheduledIds.has(item.source) || !scheduledIds.has(item.target))).length;
+    const warnings: string[] = [];
+    if (missing) warnings.push(`${missing} dependency ${missing === 1 ? 'link references' : 'links reference'} a missing milestone and cannot be drawn.`);
+    if (undrawn) warnings.push(`${undrawn} dependency ${undrawn === 1 ? 'link is' : 'links are'} hidden until both milestones have valid schedule dates.`);
+    if (this.hasDependencyCycle()) warnings.push('A dependency cycle is present. The milestones remain available, but the chain requires governance review.');
+    return warnings;
+  });
   readonly selectedMilestone = computed(() => this.milestones().find(item => item.id === this.selectedMilestoneId()) || null);
   readonly upstreamDependencies = computed(() => this.dependencies().filter(item => item.target === this.selectedMilestoneId()));
   readonly downstreamDependencies = computed(() => this.dependencies().filter(item => item.source === this.selectedMilestoneId()));
@@ -318,5 +368,35 @@ export class RoadmapComponent implements OnInit {
   dependencyLabel(dependency: RoadmapDependency): string {
     const lag = dependency.lag_days === 0 ? 'No lag' : `${dependency.lag_days > 0 ? '+' : ''}${dependency.lag_days} days`;
     return `${this.label(dependency.dependency_type)} · ${lag} · ${this.label(dependency.status)}`;
+  }
+
+  private validDate(value: string | null): boolean {
+    return Boolean(value && Number.isFinite(Date.parse(`${value}T00:00:00Z`)));
+  }
+
+  private validSchedule(item: RoadmapMilestone): boolean {
+    const anchor = item.planned_start || item.planned_end;
+    if (!this.validDate(anchor)) return false;
+    if (item.planned_start && item.planned_end) {
+      return Date.parse(item.planned_end) >= Date.parse(item.planned_start);
+    }
+    return true;
+  }
+
+  private hasDependencyCycle(): boolean {
+    const edges = new Map<string, string[]>();
+    this.dependencies().forEach(link => edges.set(link.source, [...(edges.get(link.source) || []), link.target]));
+    const visiting = new Set<string>();
+    const visited = new Set<string>();
+    const visit = (id: string): boolean => {
+      if (visiting.has(id)) return true;
+      if (visited.has(id)) return false;
+      visiting.add(id);
+      for (const target of edges.get(id) || []) if (visit(target)) return true;
+      visiting.delete(id);
+      visited.add(id);
+      return false;
+    };
+    return [...edges.keys()].some(visit);
   }
 }

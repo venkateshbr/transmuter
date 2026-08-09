@@ -401,6 +401,48 @@ necessary.
 
 AI features are advisory and must degrade gracefully. Database writes require a human checkpoint. Do not place personal information in prompts sent to external models. Confirm Langfuse tracing and integration secrets through environment configuration; never paste secrets into a guide, issue, or browser form not designed for secrets.
 
+### 9.1 Copilot action ledger and human confirmation
+
+Copilot write suggestions are durable drafts in `ai_copilot_actions`. The
+authenticated user must choose **Confirm action** or **Reject**. Confirming
+rechecks tenant, user, permission, expiry, payload integrity, and guardrails,
+then claims the draft exactly once before calling the normal business service.
+Rejecting records `cancelled` and changes no initiative, milestone, risk, KPI,
+cost, or financial value. Failed execution is recorded as `failed` without
+storing a sensitive downstream error message.
+
+ACME example:
+
+1. Maya asks Copilot, “Create a milestone called Invoice sample validation for
+   ACC-101 by 2026-08-31.”
+2. Copilot shows the target, date, and guardrails as a draft. At this point no
+   milestone exists.
+3. Maya reviews the initiative and selects **Confirm action**. One milestone is
+   created and the ledger records the result. Repeating confirmation returns a
+   conflict and does not create a duplicate.
+4. For a second proposed milestone, Maya selects **Reject**. Its ledger status
+   becomes `cancelled`; no operational record is written.
+
+Administrators should investigate repeated `failed`, integrity-check, or
+permission failures. Do not grant browser users direct insert/update access to
+the action ledger; its write path deliberately uses the reviewed backend
+service role.
+
+### 9.2 Financial semantic roles
+
+Metric labels and tenant keys may change, but reporting meaning is bound by the
+unique active `semantic_role`. The canonical roles used by current portfolio
+projections include `revenue_uplift`, `gross_profit_uplift`, and
+`cost_savings`. Dashboard and Control Tower surfaces show a configuration
+warning when required revenue or gross-profit roles are missing.
+
+Example: ACME may rename **Gross Profit Uplift** to **Validated Contribution
+Uplift** and change its tenant key. Keep `semantic_role =
+gross_profit_uplift`; the same values continue to feed benefits and variance.
+If the metric is deleted, recreate or rebind one active metric to that role
+before relying on portfolio reports. Two active metrics cannot hold the same
+role.
+
 ## 10. Administration validation checklist
 
 - A viewer can read dashboards but cannot publish layouts or edit financial records.
