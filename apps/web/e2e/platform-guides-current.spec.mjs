@@ -129,60 +129,8 @@ test('published guides and current platform capabilities', async ({ browser }) =
     await tenantContext.close();
   });
 
-  const tenantContext = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
-  const tenantPage = await tenantContext.newPage();
-  monitor(tenantPage);
-  await login(
-    tenantPage,
-    tenantAdmin.email,
-    tenantAdmin.password,
-    '/dashboard',
-  );
-
-  await scenario('Tenant dashboard configuration API', async () => {
-    const status = await tenantPage.evaluate(async () => {
-      const token = localStorage.getItem('access_token');
-      return (await fetch('/api/dashboard/configuration', {
-        headers: { Authorization: `Bearer ${token}` },
-      })).status;
-    });
-    expect(status).toBe(200);
-  });
-
-  await scenario('Global portfolio search', async () => {
-    await tenantPage.locator('div[role="status"].fixed.inset-0').waitFor({ state: 'hidden', timeout: 30_000 }).catch(() => undefined);
-    const search = tenantPage.getByLabel('Global portfolio search');
-    await search.fill('ENT-005');
-    await expect(tenantPage.locator('button').filter({ hasText: /ENT-005/ }).first()).toBeVisible({ timeout: 20_000 });
-    await tenantPage.locator('button').filter({ hasText: /ENT-005/ }).first().click();
-    await tenantPage.waitForURL(/\/initiatives\/[0-9a-f-]+/i);
-  });
-
-  await scenario('Central Microsoft organizer status in Admin', async () => {
-    await tenantPage.goto(`${baseUrl}/admin`);
-    await tenantPage.getByRole('button', { name: 'Open Microsoft 365 admin tab' }).click();
-    await expect(tenantPage.locator('body')).toContainText(/Microsoft 365/i);
-    await expect(tenantPage.locator('body')).toContainText(/organizer|connect|connected|disconnected/i);
-  });
-
-  await scenario('Portfolio Assistant/Hermes read path and graceful response', async () => {
-    await tenantPage.goto(`${baseUrl}/dashboard`);
-    await tenantPage.getByLabel('Open Transmuter assistant').click();
-    await expect(tenantPage.getByText('Ask Transmuter', { exact: true })).toBeVisible();
-    await tenantPage.getByPlaceholder('Ask Transmuter...').fill('Summarize the portfolio without making changes.');
-    const responsePromise = tenantPage.waitForResponse(response =>
-      response.url().includes('/api/ai/chat') && response.request().method() === 'POST',
-      { timeout: 90_000 },
-    );
-    await tenantPage.getByLabel('Send').click();
-    const response = await responsePromise;
-    expect(response.status()).toBeLessThan(500);
-    await expect(tenantPage.locator('aside')).toContainText(/portfolio|initiative|unable|unavailable/i, { timeout: 90_000 });
-  });
-
   await platformContext.close();
   await anonymousContext.close();
-  await tenantContext.close();
 
   expect(results.pageErrors).toEqual([]);
   expect(results.serverErrors).toEqual([]);

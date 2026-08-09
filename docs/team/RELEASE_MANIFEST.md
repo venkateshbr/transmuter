@@ -36,6 +36,62 @@ Deployment note:
 
 ## Current Release Entries
 
+### 2026-08-09 - Platform-Administrator-Only User Guides
+
+Status: deployed to development; API, security, build, and browser acceptance complete; production pending explicit founder approval
+
+GitHub tracking:
+
+- Parent issue `#500`; Prahari review `#501`; Aksha acceptance `#502`; Sthira
+  deployment `#503`; stacked PR `#504` based on
+  `feat/491-tenant-owned-metric-catalog`.
+- Hostinger Docker API redeploy regression follow-up: `#505`.
+- Runtime implementation commit: `c3589bb`.
+- Deployed source-rebuild commit: `168cb61`.
+
+Runtime and documentation changes:
+
+- Removed User Guides from tenant navigation and removed the authenticated
+  `/guides` Angular routes.
+- Removed the general `/api/guides` API and retained the three consolidated
+  guides only under platform-admin-authorized `/platform/guides` UI and API
+  routes.
+- Rewrote internal guide links to the platform route and preserved direct-link,
+  search, category-filter, dark-theme, and mobile behavior.
+- Expanded the Administration Guide with Microsoft Entra app registration, the
+  exact OAuth callback, the seven exact OAuth/Graph scopes, consent, protected
+  runtime variables, organizer connection, invite/transcript validation,
+  reconnect/rotation, and troubleshooting steps with an ACME example.
+
+Validation:
+
+- Focused API, authorization, and security tests passed `54/54`; the guide
+  renderer/documentation suite passed `6/6`.
+- Focused Angular tests passed `17/17`; Ruff, TypeScript, OpenAPI surface checks,
+  Docker Compose validation, and the Angular production build passed.
+- Deployed Playwright passed the platform guide library, all three rendered
+  sources, search/filter/deep-link/theme/mobile behavior, tenant navigation
+  removal, direct-route denial, platform API `403`, and removed general API
+  `404` scenarios.
+
+Development deployment:
+
+- Environment: `https://transmuter-dev.ishirock.tech`.
+- Schema: unchanged; no SQL was applied.
+- Hostinger's experimental Docker API accepted actions `108439584`,
+  `108439649`, `108439697`, and `108440837` without replacing the existing
+  locally tagged source images. The documented VPS-local fallback then staged
+  exact commit `168cb61`, rebuilt API/web without cache, and recreated the
+  existing dev Compose project while preserving runtime environment, named
+  volumes, and the external database.
+- API, web, and Hermes containers are healthy and public validation passed.
+- Production was not changed.
+
+Production validation:
+
+- Not run. Production remains unchanged and must not be promoted without an
+  explicit founder instruction.
+
 ### 2026-08-08 - Tenant-Owned Canonical Financial Metric Catalogue
 
 Status: deployed to development; database, API, security, and browser acceptance complete; production pending explicit founder approval
