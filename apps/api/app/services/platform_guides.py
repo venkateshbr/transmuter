@@ -16,75 +16,25 @@ class GuideSource:
 
 
 GUIDE_SOURCES = (
-    GuideSource("tenant-onboarding", "Start here", "team/TENANT_ONBOARDING_USER_GUIDE.md"),
     GuideSource(
-        "acme-detailed-demo",
-        "Demo guides",
-        "user-guides/acme-transformation-office-detailed-setup-and-demo-guide.md",
-    ),
-    GuideSource("acme-ui-setup", "Demo guides", "user-guides/acme-demo-tenant-ui-setup-guide.md"),
-    GuideSource(
-        "acme-management-runbook",
-        "Demo guides",
-        "user-guides/acme-transformation-office-management-runbook.md",
+        "administration",
+        "Administration",
+        "user-guides/transmuter-administration-guide.md",
     ),
     GuideSource(
-        "acme-value-demonstration",
-        "Demo guides",
-        "user-guides/acme-transformation-value-demonstration-guide.md",
+        "user-operations",
+        "Users",
+        "user-guides/transmuter-user-operations-guide.md",
     ),
     GuideSource(
-        "acme-dashboards-reporting",
-        "Financial guides",
-        "user-guides/acme-dashboard-and-reporting-user-guide.md",
+        "dashboards-reporting",
+        "Users",
+        "user-guides/transmuter-dashboard-reporting-guide.md",
     ),
     GuideSource(
-        "admin-financial-configuration",
-        "Financial guides",
-        "user-guides/admin-financial-configuration-user-guide.md",
-    ),
-    GuideSource(
-        "financial-engine-walkthrough",
-        "Financial guides",
-        "user-guides/financial-engine-end-to-end-walkthrough.md",
-    ),
-    GuideSource(
-        "automation-financial-scenario",
-        "Financial guides",
-        "user-guides/automation-productivity-financial-scenario-walkthrough.md",
-    ),
-    GuideSource(
-        "ishirock-ui-setup", "Ishirock guides", "user-guides/ishirock-demo-tenant-ui-setup-guide.md"
-    ),
-    GuideSource(
-        "ishirock-detailed-demo",
-        "Ishirock guides",
-        "user-guides/ishirock-transformation-office-detailed-setup-and-demo-guide.md",
-    ),
-    GuideSource(
-        "ishirock-value-demonstration",
-        "Ishirock guides",
-        "user-guides/ishirock-transformation-value-demonstration-guide.md",
-    ),
-    GuideSource(
-        "ishirock-workbook-readiness",
-        "Ishirock guides",
-        "user-guides/ishirock-ui-readiness-from-workbook-guide.md",
-    ),
-    GuideSource(
-        "benefit-ledger-remediation",
-        "Operations",
-        "user-guides/acme-benefit-ledger-production-remediation-guide.md",
-    ),
-    GuideSource(
-        "platform-admin-validation-runbook",
-        "Operations",
-        "user-guides/platform-admin-user-guide-validation-runbook.md",
-    ),
-    GuideSource(
-        "platform-improvement-opportunities",
-        "Reference",
-        "user-guides/acme-transformation-platform-improvement-opportunities.md",
+        "platform-design",
+        "Design",
+        "user-guides/transmuter-platform-design-guide.md",
     ),
 )
 

@@ -2,6 +2,7 @@
 
 Status: implemented, disabled by default  
 Owner: Vishwa / Vastu  
+Last reviewed: 2026-08-09
 Security review: Prahari issue #444  
 Reference: [Aethos Atlas and Hermes architecture](https://github.com/venkateshbr/aethos-ps/blob/main/docs/architecture/atlas-hermes-ai-agent-architecture.md)
 
