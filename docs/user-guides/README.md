@@ -16,6 +16,15 @@ so setup, operation, and reporting can be followed end to end without translatin
 between incompatible demo tenants. The design guide supplements them with a
 source-derived feature-to-UI-to-API-to-database map of the complete platform.
 
+The internal [August 2026 Platform Audit and Remediation Plan](platform-audit-remediation-aug-2026.md)
+records the point-in-time architecture, security, data, operations, testing,
+user-experience, documentation, and product-gap assessment. It is an
+implementation-planning artifact for platform administrators and delivery
+roles, not an additional end-user operating guide. Its active remediation
+roadmap is deliberately limited to existing functional behavior that can be
+implemented and accepted in development; production work and product expansion
+are deferred.
+
 The Administration Guide now includes the governed metric lifecycle: discard an
 unsaved row, hide a used metric, or permanently delete an unused custom metric
 after dependency review and exact-key confirmation. The detailed financial
