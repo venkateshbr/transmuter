@@ -23,14 +23,16 @@ replace them.
   and web image `transmuter-web:hostinger`.
 - Hostinger dev Docker project uses API image `transmuter-api:hostinger-dev`
   and web image `transmuter-web:hostinger-dev`.
-- Current deployed application commit is `168cb61` in dev and `4860a8a` in
+- Current deployed application commit is `93ec17d` in dev and `4860a8a` in
   production. Dev includes the Dashboard/Operations reorganization, the
   dependency-aware Roadmap Explorer Gantt, the three-discipline operating
   navigation, dependency-aware financial metric deletion, and the tenant-owned
   `financial-v2` starter metric catalogue. Dev now also limits the consolidated
-  in-product guides to platform administrators and publishes the Microsoft 365
-  connector runbook in the Administration Guide; production remains on the
-  earlier launch state.
+  in-product guides to platform administrators, publishes the Microsoft 365
+  connector runbook, and performs complete tenant deletion through an atomic
+  organization aggregate-root cascade with dynamic schema inventory and
+  explicit Supabase Auth cleanup status; production remains on the earlier
+  launch state.
   Both environments include the five-tenant launch fixes, native meeting/browser
   acceptance, authenticated export and template-upload browser fixes, and the
   initiative Annual Baseline editor required for the ACME end-to-end demo, the
@@ -44,6 +46,12 @@ replace them.
   fallback, preserving `/docker/transmuter-dev/.env`, named volumes, and the
   external `transmuter_dev` database. Public health and focused deployed
   Playwright authorization acceptance passed. Production was not touched.
+- Complete tenant deletion is deployed at `93ec17d`; migration
+  `20260809000001_atomic_tenant_deletion.sql` is applied only to
+  `transmuter_dev`. Real browser/API/database acceptance deleted a newly seeded
+  disposable tenant across all 80 true tenant tables and Supabase Auth. The
+  protected `ishirock` and `qa-e2e-20260712-acme-global-manufacturing` tenants
+  remained present, and production was not touched.
 - The latest dev tenant-owned-metric-catalogue action is `108381706`; migration
   `20260808000004_tenant_owned_financial_metric_catalog.sql` is applied only to
   `transmuter_dev`. The prior financial-metric-deletion action is `108368538`; its schema and

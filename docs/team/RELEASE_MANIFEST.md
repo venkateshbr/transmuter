@@ -36,6 +36,73 @@ Deployment note:
 
 ## Current Release Entries
 
+### 2026-08-09 - Atomic Complete Tenant Deletion
+
+Status: deployed to development; database, API, security, and real browser
+acceptance complete; production pending explicit founder approval
+
+GitHub tracking:
+
+- Parent issue `#506`; requirements `#507`; architecture `#508`; Prahari review
+  `#509`; Aksha acceptance `#510`; Sthira deployment `#511`.
+- Stacked PR `#512` based on `feat/500-platform-admin-guides`.
+- Runtime, schema, UI, test, and guide commit: `93ec17d`.
+
+Runtime and schema changes:
+
+- Replaced the stale, sequential platform deletion list with one atomic
+  organization aggregate-root deletion in PostgreSQL.
+- Migration `20260809000001_atomic_tenant_deletion.sql` gives every true
+  tenant-owned base table a direct `tenant_id → organizations(id) ON DELETE
+  CASCADE` boundary while preserving the dependency-aware RESTRICT constraints
+  used by standalone financial-metric deletion.
+- Deletion preview discovers all tenant tables from the live schema and groups
+  them for the platform UI. Unknown future tables are surfaced as **Other**.
+- Supabase Auth cleanup runs after the database commit and reports a distinct
+  incomplete-cleanup state without exposing provider error details or PII.
+- The Administration Guide documents deletion scope, exact-slug confirmation,
+  transaction semantics, Auth follow-up, and Microsoft/Stripe provider
+  boundaries with a worked example.
+
+Validation:
+
+- Focused migration, service, route, and security tests passed `9/9`; Ruff and
+  the Angular production build passed.
+- The broader API developer suite passed `608` tests; its remaining tests need
+  configured real-environment credentials/services and failed or skipped for
+  that known harness dependency, not this deletion path.
+- An isolated PostgreSQL 15 test reproduced the restrictive formula dependency
+  chain, applied the migration, deleted the synthetic tenant, and preserved a
+  control tenant.
+- The live pre-migration read-only audit found `81` tables with `tenant_id`, `80`
+  true tenant tables after excluding global platform price configuration, `57`
+  without a direct cascade boundary, and zero orphan tenant rows.
+- Real deployed acceptance seeded a new disposable tenant with 10 initiatives
+  plus financial, shared-cost, governance, schedule, KPI, risk, action, meeting,
+  and dashboard data. The platform UI inventoried all `80` tenant tables (`55`
+  non-empty), rejected a wrong confirmation slug, completed deletion with zero
+  HTTP 5xx responses, and removed its Auth user.
+- Direct post-delete database verification found zero rows for the disposable
+  tenant across every tenant table, no organization row, no Auth row, and zero
+  tenant tables without the cascade invariant. Both `ishirock` and
+  `qa-e2e-20260712-acme-global-manufacturing` remained present.
+
+Development deployment:
+
+- Environment: `https://transmuter-dev.ishirock.tech`.
+- Schema applied only to `transmuter_dev`:
+  `supabase/migrations/20260809000001_atomic_tenant_deletion.sql`.
+- The guarded remote rollout stopped at its private-GitHub raw-source preflight
+  before changing runtime state. The documented VPS-local fallback then stopped
+  only `transmuter-dev-hostinger`, applied the migration offline, rebuilt the
+  exact pushed API/web sources, and recreated API, web, and Hermes containers.
+- Public dev validation and exact non-empty source-hash checks passed.
+
+Production validation:
+
+- Not run. Production code and schema remain unchanged and must not be promoted
+  without an explicit founder instruction.
+
 ### 2026-08-09 - Platform-Administrator-Only User Guides
 
 Status: deployed to development; API, security, build, and browser acceptance complete; production pending explicit founder approval
