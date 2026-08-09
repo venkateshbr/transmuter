@@ -1063,6 +1063,17 @@ def test_graph_migration_requires_verified_offline_hostinger_rollout() -> None:
         assert 'load_hostinger_control_env "${ENV_FILE}"' in script
 
 
+def test_hostinger_schema_job_embeds_sql_for_private_repository() -> None:
+    root = Path(__file__).resolve().parents[3]
+    schema_apply = (root / "infra/hostinger/apply-schema-sql.sh").read_text(encoding="utf-8")
+
+    assert 'sql_payload="$(base64 < "${sql_file}" | tr -d \'\\n\')"' in schema_apply
+    assert 'sql_sha256="$(file_sha256 "${sql_file}")"' in schema_apply
+    assert r"""printf '%s' "\${MIGRATION_SQL_B64}" | base64 -d > /tmp/change.sql""" in schema_apply
+    assert r'''test "\${actual_sha256}" = "\${MIGRATION_SQL_SHA256}"''' in schema_apply
+    assert "MIGRATION_SQL_URL" not in schema_apply
+
+
 def test_hostinger_schema_env_loader_never_evaluates_remote_dotenv(tmp_path: Path) -> None:
     root = Path(__file__).resolve().parents[3]
     dotenv = tmp_path / "remote.env"
