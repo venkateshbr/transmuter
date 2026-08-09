@@ -1,5 +1,13 @@
 # Bankable Plan Sprint-by-Sprint Delivery Plan
 
+Status: Historical delivery plan; bankable-plan capability is implemented
+Last reviewed: 2026-08-09
+
+For current behavior, API/data traces, and acceptance impact, use
+`docs/user-guides/transmuter-platform-design-guide.md` and
+`docs/team/CLEAN_CONFIGURABLE_FINANCIAL_ENGINE.md`. Sprint ownership and issue
+routing below are retained as delivery history.
+
 > **For Hermes:** execute via issue-first workflow. Keep implementation scoped to the active issue, with GitHub issues as the source of truth.
 
 **Program goal:** deliver a locked bankable-plan baseline on stage-gate approval, then expose frequency-aware benefit realization and mode-aware financial reporting across the product.
@@ -140,4 +148,3 @@
 - `status:in-progress` when implementation begins.
 - `status:in-qa` once the code is done and browser/API verification is underway.
 - `status:in-review` when ready for final review / merge.
-

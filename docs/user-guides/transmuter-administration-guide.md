@@ -16,6 +16,44 @@ This is the canonical guide for platform administrators supporting tenant admini
 
 All tenant data is isolated by tenant. Give users the least-privileged role that supports their work. A platform administrator must use the Platform console, not a tenant dashboard.
 
+### 1.1 Permanently delete a tenant
+
+Only a platform administrator can delete a tenant. Open **Platform Admin →
+Tenants**, find the organization, and choose **Delete tenant**. Transmuter first
+shows a read-only count of the tenant-owned records that will be removed,
+grouped as users, master data, initiatives, milestones, KPIs, risks, governance,
+meetings, action items, status updates, financials, billing, integrations,
+dashboard settings, portfolio documents, and audit/AI history. Review these
+counts before continuing.
+
+To confirm, type the tenant's exact slug—not its display name—and select
+**Delete tenant**. For example, deleting a disposable training organization
+named **ACME Deletion Training** requires entering its slug
+`acme-deletion-training`. A different slug is rejected. The platform's own
+pseudo-tenant is also protected from deletion.
+
+The organization and all of its tenant-scoped PostgreSQL master,
+configuration, and transactional rows are deleted atomically: either the
+entire database deletion commits or none of it does. This includes formula
+dependencies and metric values, benefits and cost lines, shared-cost data,
+initiatives and schedules, meeting/session data, connector credentials and
+OAuth state, invitations, dashboards, documents, and audit records. The
+preview discovers tenant-scoped tables from the database schema, so a future
+tenant table cannot silently be omitted from the deletion inventory.
+
+After the database commit, Transmuter removes the tenant's Supabase Auth user
+accounts. A green result means both database and Auth cleanup completed. An
+amber result means no tenant database rows remain but one or more Auth accounts
+could not be removed; record the displayed user IDs and have the environment
+operator remove those accounts from Supabase Auth. Do not recreate the tenant
+with the same users until that follow-up is complete.
+
+Tenant deletion cannot be undone. Export anything that must be retained before
+confirmation. It removes Transmuter's local Microsoft 365 tokens and event
+mappings, but it does not delete calendar events already created in Microsoft
+365 or provider-side records retained by Microsoft or Stripe; handle those in
+the provider under the organization's retention policy.
+
 ## 2. ACME worked example
 
 Use these values when learning the setup flow:
