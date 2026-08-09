@@ -1,6 +1,13 @@
 # Runbook E2E Findings Implementation Plan
 
 Date: 2026-06-25
+Status: Historical findings and implementation plan
+Last reviewed: 2026-08-09
+
+Current platform behavior is traced in
+`docs/user-guides/transmuter-platform-design-guide.md`; release validation
+evidence remains in `docs/team/RELEASE_MANIFEST.md`. The findings below are
+retained as historical rationale and do not override current code or guides.
 
 Source findings:
 - `tests/runbook-e2e-findings.md`

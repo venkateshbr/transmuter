@@ -76,7 +76,6 @@ describe('App', () => {
           { path: 'people', component: EmptyRouteComponent },
           { path: 'platform', component: EmptyRouteComponent },
           { path: 'platform/guides', component: EmptyRouteComponent },
-          { path: 'guides', component: EmptyRouteComponent },
           { path: 'profile', component: EmptyRouteComponent },
           { path: 'auth/login', component: EmptyRouteComponent },
         ]),
@@ -216,8 +215,8 @@ describe('App', () => {
       '/operations/financial',
       '/operations/governance',
       '/people',
-      '/guides',
     ]);
+    expect(component.primaryNavItems.map((item: any) => item.label)).not.toContain('User Guides');
     expect(component.overflowNavItems).toEqual([]);
   });
 
@@ -255,7 +254,7 @@ describe('App', () => {
     expect(compiled.textContent).not.toContain('Financials');
     expect((fixture.componentInstance as any).primaryNavItems.map((item: any) => item.path)).toEqual([
       '/platform',
-      '/guides',
+      '/platform/guides',
     ]);
     expect((fixture.componentInstance as any).homeLink()).toBe('/platform');
     expect((fixture.componentInstance as any).isPlatformAdmin()).toBe(true);
