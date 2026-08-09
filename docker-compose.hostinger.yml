@@ -9,7 +9,7 @@
 # Bump this marker when Hostinger's Docker Manager must rebuild source-based
 # images after an application release. The experimental API may otherwise
 # reuse existing locally tagged images when the service definitions are stable.
-x-transmuter-source-release: "2026-08-09-platform-admin-guides"
+x-transmuter-source-release: "2026-08-09-functional-remediation"
 
 name: ${TRANSMUTER_COMPOSE_PROJECT:-transmuter-hostinger}
 
