@@ -276,7 +276,7 @@ services:
       - |
         printf '%s' "\${MIGRATION_SQL_B64}" | base64 -d > /tmp/change.sql
         actual_sha256="\$(sha256sum /tmp/change.sql | awk '{print \$1}')"
-        test "\${actual_sha256}" = "\${MIGRATION_SQL_SHA256}"
+        test "\$\${actual_sha256}" = "\${MIGRATION_SQL_SHA256}"
         psql "\${SCHEMA_DATABASE_URL}" -v ON_ERROR_STOP=1 --single-transaction -f /tmp/change.sql
         echo TRANSMUTER_SCHEMA_APPLY_OK
     environment:

@@ -1070,7 +1070,7 @@ def test_hostinger_schema_job_embeds_sql_for_private_repository() -> None:
     assert 'sql_payload="$(base64 < "${sql_file}" | tr -d \'\\n\')"' in schema_apply
     assert 'sql_sha256="$(file_sha256 "${sql_file}")"' in schema_apply
     assert r"""printf '%s' "\${MIGRATION_SQL_B64}" | base64 -d > /tmp/change.sql""" in schema_apply
-    assert r'''test "\${actual_sha256}" = "\${MIGRATION_SQL_SHA256}"''' in schema_apply
+    assert r'''test "\$\${actual_sha256}" = "\${MIGRATION_SQL_SHA256}"''' in schema_apply
     assert "MIGRATION_SQL_URL" not in schema_apply
 
 
