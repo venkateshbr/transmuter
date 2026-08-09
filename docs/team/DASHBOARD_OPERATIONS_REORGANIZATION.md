@@ -1,7 +1,8 @@
 # Dashboard and Operations Reorganization
 
 **Parent issue:** #462  
-**Status:** Approved for implementation  
+**Status:** Implemented in development; production promotion requires explicit approval
+**Last reviewed:** 2026-08-09
 **Roles:** Netra → Vastu → Chitra → Karya/Rupa → Prahari → Aksha → Sthira → Vishwa
 
 ## Product boundary
@@ -20,12 +21,14 @@ The authenticated navigation exposes:
    - Operational Dashboard (`/dashboard`)
    - Financial Dashboard (`/financials`)
    - Initiative Portfolio (`/financials/initiative-portfolio`)
-2. **Operations**
-   - Delivery: Progress Monitor, Roadmap, Action Items, Status Updates, Risks,
+2. **Transformation Management** (`/operations/transformation`)
+   - Progress Monitor, Roadmap, Action Items, Status Updates, Risks,
      Dependencies, and KPI Management
-   - Financial: Benefit Ledger, Benefits Register, Bankable Plans, Waterline and
-     Target Locks, and Shared Costs
-   - Governance and cadence: Gate Approvals and Meetings
+3. **Financial Operations** (`/operations/financial`)
+   - Benefit Ledger, Benefits Register, Bankable Plans, Waterline and Target
+     Locks, and Shared Costs
+4. **Governance & Cadence** (`/operations/governance`)
+   - Gate Approvals and Meetings
 3. **Initiatives** remains the portfolio master-data and initiative workflow area.
 
 Legacy routes remain valid even when removed from Dashboard navigation.
@@ -193,6 +196,9 @@ The active published catalogue will contain:
 3. **Transmuter Dashboard and Reporting Guide** — Operational, Financial, and
    Initiative Portfolio dashboards, filters, formulas, drill-through, layout
    customization, exports, empty/error states, and worked examples.
+4. **Transmuter Platform Design and Traceability Guide** — complete business
+   feature, UI, API, service/repository, database, integration, security, and
+   deployment trace for platform administrators and engineering/support roles.
 
 ACME is the canonical worked example. Alternate tenant scenarios become clearly
 labelled appendices or internal validation data, not parallel product manuals.
@@ -205,13 +211,15 @@ The source-by-source audit and implementation coverage matrix are recorded in
 ## Acceptance boundary
 
 - Dashboard navigation contains only the three approved decision surfaces.
-- Operations navigation contains every entry, approval, lock, allocation, import,
-  posting, and maintenance workflow.
+- Transformation Management, Financial Operations, and Governance & Cadence
+  contain every entry, approval, lock, allocation, import, posting, and
+  maintenance workflow without duplicate destinations.
 - Initiative Portfolio is unchanged.
 - Legacy bookmarks resolve safely.
 - Layouts persist, respect required-widget constraints, and have keyboard/mobile
   alternatives.
 - Tenant and role isolation hold for layouts and aggregates.
 - Financial and operational totals reconcile with their source records.
-- The three active user guides match the shipped UI and contain realistic worked
-  examples with expected results.
+- The four active guides match the shipped UI; the three operating guides contain
+  realistic worked examples and the design guide provides complete implementation
+  traceability.

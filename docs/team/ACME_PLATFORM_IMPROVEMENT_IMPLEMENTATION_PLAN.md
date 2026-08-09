@@ -4,6 +4,7 @@ Status: Implemented and dev-validated
 Source assessment: `docs/user-guides/acme-transformation-platform-improvement-opportunities.md`
 Prepared: 2026-06-17
 Validated: 2026-06-17 on `https://transmuter-dev.ishirock.tech`
+Last architecture review: 2026-08-09
 
 This document records the ACME improvement findings and the platform-wide
 implementation completed from them. The target was not an ACME-only patch. The

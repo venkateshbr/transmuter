@@ -20,6 +20,7 @@ def test_published_guide_manifest_contains_only_consolidated_guides() -> None:
         "user-guides/transmuter-administration-guide.md",
         "user-guides/transmuter-user-operations-guide.md",
         "user-guides/transmuter-dashboard-reporting-guide.md",
+        "user-guides/transmuter-platform-design-guide.md",
     }
 
     assert published_paths == canonical_paths
@@ -64,7 +65,7 @@ def test_dashboard_guide_explains_layouts_bankable_plan_and_locked_waterline() -
 def test_published_guide_listing_has_unique_slugs_and_useful_metadata() -> None:
     items = list_platform_guides()
 
-    assert len(items) == 3
+    assert len(items) == 4
     assert len({item["slug"] for item in items}) == len(items)
     assert all(item["title"] and item["summary"] and item["category"] for item in items)
     assert all(item["reviewed_at"] for item in items)
@@ -72,5 +73,20 @@ def test_published_guide_listing_has_unique_slugs_and_useful_metadata() -> None:
         "administration",
         "user-operations",
         "dashboards-reporting",
+        "platform-design",
     }
     assert get_platform_guide("../README") is None
+
+
+def test_platform_design_guide_traces_all_implementation_layers() -> None:
+    guide = get_platform_guide("platform-design")
+
+    assert guide is not None
+    assert guide["category"] == "Design"
+    assert guide["reviewed_at"] == "2026-08-09"
+    html = guide["html"]
+    assert "Business feature" in html
+    assert "API module catalogue" in html
+    assert "Database catalogue" in html
+    assert "financial_metric_formula_dependencies" in html
+    assert "tenant deletion" in html.lower()

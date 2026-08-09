@@ -3,6 +3,7 @@
 Status: Canonical architecture contract
 Current feature: #491
 Baseline release: `v0.4.0`
+Last reviewed against implementation: 2026-08-09
 
 ## Decision
 

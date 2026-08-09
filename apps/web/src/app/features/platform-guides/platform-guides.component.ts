@@ -28,7 +28,7 @@ interface PublishedGuide extends GuideSummary {
               <p class="text-[10px] font-black uppercase tracking-[0.3em] text-[var(--t-blue-light)]">Transmuter knowledge library</p>
               <h1 class="mt-3 text-3xl font-black leading-tight sm:text-4xl">User guides and tutorials</h1>
               <p class="mt-4 max-w-3xl text-sm leading-6 text-white/75">
-                Three maintained guides cover administration, day-to-day operations, and dashboard interpretation with one consistent worked example.
+                Four maintained guides cover administration, day-to-day operations, dashboard interpretation, and source-derived platform design traceability.
               </p>
             </div>
             <div class="grid grid-cols-2 border border-white/20 bg-white/5">

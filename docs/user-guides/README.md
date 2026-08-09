@@ -1,16 +1,20 @@
 # Transmuter User Guides
 
-Last reviewed: 2026-08-08
+Last reviewed: 2026-08-09
 
-The published guide set is intentionally consolidated into three documents:
+The published guide set is intentionally consolidated into four documents:
 
 | Audience | Canonical guide |
 |---|---|
 | Platform, tenant, Transformation Office, finance, and governance administrators | [Administration Guide](transmuter-administration-guide.md) |
 | Portfolio, PMO, finance, workstream, initiative, benefit-owner, sponsor, and viewer users | [User Operations Guide](transmuter-user-operations-guide.md) |
 | Anyone interpreting, customizing, reconciling, or exporting dashboards | [Dashboard and Reporting Guide](transmuter-dashboard-reporting-guide.md) |
+| Platform administrators, product owners, architects, developers, testers, and support engineers tracing implementation | [Platform Design and Traceability Guide](transmuter-platform-design-guide.md) |
 
-All three use the same ACME Industrial Services worked example so setup, operation, and reporting can be followed end to end without translating between incompatible demo tenants.
+The three operating guides use the same ACME Industrial Services worked example
+so setup, operation, and reporting can be followed end to end without translating
+between incompatible demo tenants. The design guide supplements them with a
+source-derived feature-to-UI-to-API-to-database map of the complete platform.
 
 The Administration Guide now includes the governed metric lifecycle: discard an
 unsaved row, hide a used metric, or permanently delete an unused custom metric
@@ -18,4 +22,4 @@ after dependency review and exact-key confirmation. The detailed financial
 configuration reference remains linked for administrators who need every
 blocker category and the worked `warehouse_hours_saved` example.
 
-Older ACME, Ishirock, financial walkthrough, remediation, and validation documents remain in the repository as historical/reference material. They are no longer published in the in-product guide catalog and must not be treated as the current operating instructions when they conflict with these three guides.
+Older ACME, Ishirock, financial walkthrough, remediation, and validation documents remain in the repository as historical/reference material. They are no longer published in the in-product guide catalog and must not be treated as the current operating instructions when they conflict with these four guides.

@@ -31,6 +31,11 @@ GUIDE_SOURCES = (
         "Users",
         "user-guides/transmuter-dashboard-reporting-guide.md",
     ),
+    GuideSource(
+        "platform-design",
+        "Design",
+        "user-guides/transmuter-platform-design-guide.md",
+    ),
 )
 
 _SOURCE_BY_SLUG = {source.slug: source for source in GUIDE_SOURCES}

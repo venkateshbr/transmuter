@@ -217,8 +217,9 @@ replace them.
   authorized—publish a role default. Required decision widgets remain visible.
 - The canonical dashboard architecture and acceptance plan is
   `docs/team/DASHBOARD_OPERATIONS_REORGANIZATION.md`.
-- The published in-product guide library is consolidated to Administration,
-  User Operations, and Dashboard & Reporting guides in `docs/user-guides/`.
+- The platform-admin-only in-product guide library is consolidated to
+  Administration, User Operations, Dashboard & Reporting, and Platform Design
+  & Traceability guides in `docs/user-guides/`.
 - Dashboard values must reconcile to initiative financial entries and value bridge
   totals.
 - Workstream x tag value matrix requirements:

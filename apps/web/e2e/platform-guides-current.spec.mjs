@@ -20,7 +20,7 @@ if (
 if (!deployedCommit || !/^[0-9a-f]{7,40}$/i.test(deployedCommit)) {
   throw new Error('TRANSMUTER_DEPLOYED_COMMIT must identify the deployed dev commit.');
 }
-const evidenceDir = resolve(repo, 'scratch/issue-447');
+const evidenceDir = resolve(repo, 'scratch/issue-513');
 const results = { commit: deployedCommit, environment: baseUrl, scenarios: [], pageErrors: [], serverErrors: [] };
 
 function monitor(page) {
@@ -68,11 +68,12 @@ test('published guides and current platform capabilities', async ({ browser }) =
     await platformPage.getByRole('link', { name: 'User Guides' }).click();
     await platformPage.waitForURL(/\/platform\/guides/);
     await expect(platformPage.getByTestId('platform-guide-library')).toBeVisible();
+    await expect(platformPage.getByText('4', { exact: true }).first()).toBeVisible();
     await expect(platformPage.getByText('3', { exact: true }).first()).toBeVisible();
-    await expect(platformPage.getByText('2', { exact: true }).first()).toBeVisible();
     const guideButtons = platformPage.locator('[data-testid^="guide-index-"]');
-    await expect(guideButtons).toHaveCount(3);
+    await expect(guideButtons).toHaveCount(4);
     const slugs = await guideButtons.evaluateAll(nodes => nodes.map(node => node.dataset.testid.replace('guide-index-', '')));
+    expect(slugs).toContain('platform-design');
     for (const slug of slugs) {
       const response = await platformPage.goto(`${baseUrl}/platform/guides/${slug}`);
       expect(response?.status()).toBe(200);
