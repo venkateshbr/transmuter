@@ -1,5 +1,18 @@
 # SaaS Homepage and Subscription Plan
 
+Status: Implemented with documented differences
+Last reviewed against implementation: 2026-08-09
+
+This document records the original product plan. The public homepage, signup
+intent, Stripe Checkout/webhook provisioning, tenant subscription view, and
+billing portal are shipped. Current implementation details and exact route/table
+traces are canonical in
+`docs/user-guides/transmuter-platform-design-guide.md`; where this historical
+plan says “recommended” or “new,” read it as original intent rather than an
+unimplemented commitment. The initial tenant operator is provisioned with the
+`transformation_office` role, and subscription cancellation is handled through
+the Stripe Billing Portal rather than a dedicated cancellation component.
+
 ## Goal
 
 Turn Transmuter from a tenant-seeded internal app into a self-serve multi-tenant SaaS flow:

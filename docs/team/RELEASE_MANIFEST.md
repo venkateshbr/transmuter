@@ -36,15 +36,415 @@ Deployment note:
 
 ## Current Release Entries
 
+### 2026-08-09 - Platform Design and Traceability Guide
+
+Status: deployed to development; source, API, UI, security, and real browser
+acceptance complete; production pending explicit founder approval
+
+GitHub tracking:
+
+- Feature issue `#513`; stacked PR `#515` based on
+  `fix/506-complete-tenant-deletion`.
+- Runtime/documentation commit `50add5c`; deployment-bundle corrections
+  `4d509a3` and `ad06adc`.
+- AI action-ledger schema drift is separated into issue `#514` and was not
+  applied as part of this documentation feature.
+
+Delivered scope:
+
+- Published a fourth platform-admin-only guide in a separate **Design**
+  collection. It traces business capability → Angular UI → authenticated API →
+  service/repository logic → PostgreSQL tables/RLS → integrations, deployment,
+  and acceptance impact.
+- The reviewed inventory covers 54 feature components, 308 API operations in 26
+  routers, 37 services, 19 repositories, 55 canonical migrations, and every
+  current/canonical database table.
+- Refreshed stale system, dashboard/navigation, SaaS onboarding, AI/Hermes,
+  financial, shared-cost, bankable-plan, and runbook architecture documents; an
+  architecture-guide audit now classifies living contracts versus historical
+  plans.
+- The audit found `ai_copilot_actions` declared in a canonical migration and
+  used by `AIService` but absent from both deployed schemas. The guide states the
+  gap explicitly instead of presenting canonical source and deployed state as
+  identical.
+- Corrected the legacy VPS fallback so it stages `docs/` required by the API
+  image and parses Hostinger dotenv environments as data rather than shell code.
+
+Validation:
+
+- Platform-guide renderer tests passed `7/7`; focused authenticated guide route
+  and role tests passed `3/3`; Ruff lint and format checks passed.
+- Platform-guide Angular tests passed `2/2`; Angular production build passed.
+- Read-only live inventory confirmed 82 development and 78 production base
+  tables, with `ai_copilot_actions` absent from both. No schema or tenant data
+  was changed.
+- Authenticated deployed API validation returned four guides across the
+  Administration, Users, and Design collections and rendered the API, database,
+  and formula-dependency sections.
+- Real Playwright acceptance passed all three scenarios: all four guide pages;
+  search, collection filters, deep links, dark theme, and mobile layout; and
+  anonymous/tenant-role denial. There were zero page errors and zero HTTP 5xx
+  responses. Evidence: `scratch/issue-513/platform-guides-current.json`.
+
+Development deployment:
+
+- Environment: `https://transmuter-dev.ishirock.tech`.
+- Hostinger action `108466317` reported success but its build log showed the
+  private GitHub clone failed, leaving the prior containers in place.
+- The documented VPS-local fallback staged exact commit `ad06adc`, preserved the
+  existing dev environment and named/external volumes, built the API/web images,
+  and recreated the dev containers. Public health and authenticated API/browser
+  checks passed.
+- No schema file was applied.
+
+Production validation:
+
+- Not run. Production code and schema remain unchanged and must not be promoted
+  without explicit founder instruction.
+
+### 2026-08-09 - Atomic Complete Tenant Deletion
+
+Status: deployed to development; database, API, security, and real browser
+acceptance complete; production pending explicit founder approval
+
+GitHub tracking:
+
+- Parent issue `#506`; requirements `#507`; architecture `#508`; Prahari review
+  `#509`; Aksha acceptance `#510`; Sthira deployment `#511`.
+- Stacked PR `#512` based on `feat/500-platform-admin-guides`.
+- Runtime, schema, UI, test, and guide commit: `93ec17d`.
+
+Runtime and schema changes:
+
+- Replaced the stale, sequential platform deletion list with one atomic
+  organization aggregate-root deletion in PostgreSQL.
+- Migration `20260809000001_atomic_tenant_deletion.sql` gives every true
+  tenant-owned base table a direct `tenant_id → organizations(id) ON DELETE
+  CASCADE` boundary while preserving the dependency-aware RESTRICT constraints
+  used by standalone financial-metric deletion.
+- Deletion preview discovers all tenant tables from the live schema and groups
+  them for the platform UI. Unknown future tables are surfaced as **Other**.
+- Supabase Auth cleanup runs after the database commit and reports a distinct
+  incomplete-cleanup state without exposing provider error details or PII.
+- The Administration Guide documents deletion scope, exact-slug confirmation,
+  transaction semantics, Auth follow-up, and Microsoft/Stripe provider
+  boundaries with a worked example.
+
+Validation:
+
+- Focused migration, service, route, and security tests passed `9/9`; Ruff and
+  the Angular production build passed.
+- The broader API developer suite passed `608` tests; its remaining tests need
+  configured real-environment credentials/services and failed or skipped for
+  that known harness dependency, not this deletion path.
+- An isolated PostgreSQL 15 test reproduced the restrictive formula dependency
+  chain, applied the migration, deleted the synthetic tenant, and preserved a
+  control tenant.
+- The live pre-migration read-only audit found `81` tables with `tenant_id`, `80`
+  true tenant tables after excluding global platform price configuration, `57`
+  without a direct cascade boundary, and zero orphan tenant rows.
+- Real deployed acceptance seeded a new disposable tenant with 10 initiatives
+  plus financial, shared-cost, governance, schedule, KPI, risk, action, meeting,
+  and dashboard data. The platform UI inventoried all `80` tenant tables (`55`
+  non-empty), rejected a wrong confirmation slug, completed deletion with zero
+  HTTP 5xx responses, and removed its Auth user.
+- Direct post-delete database verification found zero rows for the disposable
+  tenant across every tenant table, no organization row, no Auth row, and zero
+  tenant tables without the cascade invariant. Both `ishirock` and
+  `qa-e2e-20260712-acme-global-manufacturing` remained present.
+
+Development deployment:
+
+- Environment: `https://transmuter-dev.ishirock.tech`.
+- Schema applied only to `transmuter_dev`:
+  `supabase/migrations/20260809000001_atomic_tenant_deletion.sql`.
+- The guarded remote rollout stopped at its private-GitHub raw-source preflight
+  before changing runtime state. The documented VPS-local fallback then stopped
+  only `transmuter-dev-hostinger`, applied the migration offline, rebuilt the
+  exact pushed API/web sources, and recreated API, web, and Hermes containers.
+- Public dev validation and exact non-empty source-hash checks passed.
+
+Production validation:
+
+- Not run. Production code and schema remain unchanged and must not be promoted
+  without an explicit founder instruction.
+
+### 2026-08-09 - Platform-Administrator-Only User Guides
+
+Status: deployed to development; API, security, build, and browser acceptance complete; production pending explicit founder approval
+
+GitHub tracking:
+
+- Parent issue `#500`; Prahari review `#501`; Aksha acceptance `#502`; Sthira
+  deployment `#503`; stacked PR `#504` based on
+  `feat/491-tenant-owned-metric-catalog`.
+- Hostinger Docker API redeploy regression follow-up: `#505`.
+- Runtime implementation commit: `c3589bb`.
+- Deployed source-rebuild commit: `168cb61`.
+
+Runtime and documentation changes:
+
+- Removed User Guides from tenant navigation and removed the authenticated
+  `/guides` Angular routes.
+- Removed the general `/api/guides` API and retained the three consolidated
+  guides only under platform-admin-authorized `/platform/guides` UI and API
+  routes.
+- Rewrote internal guide links to the platform route and preserved direct-link,
+  search, category-filter, dark-theme, and mobile behavior.
+- Expanded the Administration Guide with Microsoft Entra app registration, the
+  exact OAuth callback, the seven exact OAuth/Graph scopes, consent, protected
+  runtime variables, organizer connection, invite/transcript validation,
+  reconnect/rotation, and troubleshooting steps with an ACME example.
+
+Validation:
+
+- Focused API, authorization, and security tests passed `54/54`; the guide
+  renderer/documentation suite passed `6/6`.
+- Focused Angular tests passed `17/17`; Ruff, TypeScript, OpenAPI surface checks,
+  Docker Compose validation, and the Angular production build passed.
+- Deployed Playwright passed the platform guide library, all three rendered
+  sources, search/filter/deep-link/theme/mobile behavior, tenant navigation
+  removal, direct-route denial, platform API `403`, and removed general API
+  `404` scenarios.
+
+Development deployment:
+
+- Environment: `https://transmuter-dev.ishirock.tech`.
+- Schema: unchanged; no SQL was applied.
+- Hostinger's experimental Docker API accepted actions `108439584`,
+  `108439649`, `108439697`, and `108440837` without replacing the existing
+  locally tagged source images. The documented VPS-local fallback then staged
+  exact commit `168cb61`, rebuilt API/web without cache, and recreated the
+  existing dev Compose project while preserving runtime environment, named
+  volumes, and the external database.
+- API, web, and Hermes containers are healthy and public validation passed.
+- Production was not changed.
+
+Production validation:
+
+- Not run. Production remains unchanged and must not be promoted without an
+  explicit founder instruction.
+
+### 2026-08-08 - Tenant-Owned Canonical Financial Metric Catalogue
+
+Status: deployed to development; database, API, security, and browser acceptance complete; production pending explicit founder approval
+
+GitHub tracking:
+
+- Parent issue `#491`; stacked PR `#498` based on
+  `feat/454-financial-metric-deletion`.
+- Runtime and migration commit: `4d48073`.
+- Reproducible browser and database acceptance head: `2f78b30`.
+
+Runtime changes:
+
+- New tenants receive the versioned `financial-v2` catalogue exactly once: five
+  entered metrics and eight annual formula metrics covering revenue, gross
+  profit, COGS, growth, gross-margin rates, and percentage-point change.
+- Existing metric IDs and financial history remain unchanged. Prior starter
+  rows become tenant-owned `legacy_default` metrics; no legacy formula or value
+  is silently reinterpreted.
+- `default_catalog`, `legacy_default`, and tenant-created metrics use the same
+  dependency-aware deletion, RBAC, exact-key, row-lock, and direct-delete
+  protections. Deleting a default does not cause bootstrap to recreate it.
+- Formula results preserve Decimal string values and add explicit calculation
+  status/reason. Annual percentages use ratios of rolled-up inputs; missing
+  inputs, zero denominators, and invalid ranges are not presented as true zero.
+- Financial Configuration shows default provenance and exposes Delete for every
+  saved tenant metric. Administration and detailed financial guides include the
+  corrected catalogue and a worked numerical example.
+
+Validation:
+
+- Focused catalogue, bootstrap, formula, migration, and deletion tests passed
+  `22/22`; the broader backend slice passed `73/73`.
+- Auth, RLS, identity, and security controls passed `73/73`, with 13
+  environment-dependent cases skipped.
+- Ruff, TypeScript, Angular production build, diff checks, and graphify refresh
+  passed.
+- Real rollback-only PostgreSQL acceptance verified default deletion,
+  confirmation enforcement, tenant isolation, dependency cleanup disclosure,
+  direct-delete rejection, atomic first installation, repeated-install no-op,
+  and non-resurrection after deletion with no persistent test data.
+- Real authenticated API acceptance passed formula-blocked deletion followed by
+  dependency removal and permanent deletion.
+- Both deployed Playwright Financial Configuration scenarios passed. A
+  reversible `acceptance-fixture` default metric showed the provenance badge,
+  explanation, and Delete action, then was deleted through the authenticated
+  API and confirmed absent.
+
+Development deployment:
+
+- Environment: `https://transmuter-dev.ishirock.tech`.
+- Schema: `transmuter_dev`.
+- Migration/schema job: `transmuter-schema-dev-20260808223130`.
+- Hostinger application action: `108381706` from runtime commit `4d48073`.
+- Public validation passed. Production was not changed.
+
+Schema SQL applied to development:
+
+- `supabase/migrations/20260808000004_tenant_owned_financial_metric_catalog.sql`
+
+Schema SQL required for production if explicitly promoted later:
+
+- `supabase/migrations/20260808000004_tenant_owned_financial_metric_catalog.sql`
+
+Production validation:
+
+- Not run. Production remains unchanged and must not be promoted without an
+  explicit founder instruction.
+
+### 2026-08-08 - Dependency-Aware Financial Metric Deletion
+
+Status: deployed to development; real database, API, and browser acceptance complete; production pending explicit founder approval
+
+GitHub tracking:
+
+- Parent issue `#454`; stacked PR `#490` based on
+  `feat/482-operations-navigation`.
+- Runtime implementation commit: `da27710`.
+- Re-runnable migration correction: `fd3ed3f`.
+- Final deployed application/accessibility commit: `1991116`.
+- Rollback-only database acceptance commit: `0f1ce7a`.
+
+Runtime changes:
+
+- Added dependency-impact preview and confirmed deletion endpoints for saved
+  custom financial metric definitions.
+- Normalized formula inputs, value-bridge membership, legacy initiative
+  selections, and compatibility configuration to tenant-owned metric IDs.
+- Changed surviving initiative, formula, bridge, and shared-cost references to
+  metric-side `RESTRICT`; tenant annual baselines remain disclosed cascade
+  cleanup.
+- Removed tenant control of `is_system` and added database protection for
+  system classification and direct authenticated deletion.
+- Added the Admin dependency-ledger dialog, Hide alternative, exact-key
+  confirmation, responsive layout, focus containment, scroll locking, and
+  visible disabled state.
+- Updated the canonical financial architecture, consolidated Administration
+  Guide, and detailed financial configuration reference with worked examples.
+
+Local validation:
+
+- `66` focused financial service, formula, bridge, portfolio, and migration
+  tests passed.
+- `46` security tests passed, including tenant teardown dependency order.
+- Angular TypeScript and template compilation passed.
+- Angular production build passed.
+- The focused OpenAPI check confirmed both metric deletion routes are
+  registered.
+
+Development deployment:
+
+- Environment: `https://transmuter-dev.ishirock.tech`.
+- Schema: `transmuter_dev`.
+- Schema/application action: `108367914` from commit `fd3ed3f`.
+- Final application action: `108368538` from commit `1991116`.
+- Public `/health` and `/api/health` validation passed after the final container
+  became active.
+- Real API acceptance passed with a disposable input metric and formula metric:
+  formula dependency preview, structured blocked `409`, confirmed formula
+  deletion, refreshed safe impact, confirmed target deletion, and persistent
+  `404` after removal.
+- Rollback-only real PostgreSQL acceptance passed through the Hostinger schema
+  job. It verified direct authenticated delete rejection, system-metric
+  protection, cross-tenant non-disclosure, disclosed tenant-baseline cleanup,
+  and successful confirmed RPC deletion with no persistent test rows.
+- Both external Playwright scenarios passed against the public development
+  Angular app and real API with deterministic cleanup, desktop/mobile evidence,
+  background scroll lock, visible disabled confirmation, no page errors, and no
+  observed server `5xx` responses.
+
+Operational notes:
+
+- The first schema-job retry exposed a re-application failure on an already
+  named foreign key. The failed retry transaction rolled back; commit `fd3ed3f`
+  made every renamed metric constraint explicitly drop-and-recreate safe, and
+  the next migration run passed its PostgreSQL catalog gate.
+- The first browser attempt after action `108368538` reached the old container
+  during the control-plane handover. Public health was revalidated after the
+  action settled and the exact deployed suite then passed.
+
+Schema SQL applied to development:
+
+- `supabase/migrations/20260808000003_financial_metric_deletion.sql`
+
+Schema SQL required for production if explicitly promoted later:
+
+- `supabase/migrations/20260808000003_financial_metric_deletion.sql`
+
+Production validation:
+
+- Not run. Production remains unchanged and must not be promoted without an
+  explicit founder instruction.
+
+### 2026-08-08 - Operating Navigation Split
+
+Status: deployed to development; authenticated API and component acceptance complete; browser acceptance pending
+
+GitHub tracking:
+
+- Issue `#482`, draft stacked PR `#483`.
+- Deployed application commit: `be8d1d1cbab9f950248153b9c5d4b5235b1711b0`.
+- Final combined dev validation commit:
+  `ee66a1baf449eebca24a2f068fa945fdf634f153`.
+- PR base: `feat/473-roadmap-gantt`, preserving the dashboard and Roadmap
+  improvements already deployed to development.
+
+Runtime changes:
+
+- Replace the mixed Operations dropdown with **Transformation Management**,
+  **Financial Operations**, and **Governance & Cadence**.
+- Move Initiative Pipeline into Transformation Management.
+- Remove duplicate Dependencies and Benefit Validation destinations; their
+  canonical workflows remain Roadmap & Milestones and Benefits Register.
+- Preserve tenant/role-filtered configurable financial entries and legacy
+  `operations` API compatibility.
+
+Schema:
+
+- Applied `supabase/migrations/20260808000002_operations_navigation_groups.sql`
+  to `transmuter_dev` through Hostinger schema job
+  `transmuter-schema-dev-20260808170448`.
+- Production requires the same migration before application promotion.
+
+Dev deployment and acceptance:
+
+- Environment: `https://transmuter-dev.ishirock.tech`.
+- Hostinger deployment action `108336503` reached terminal state `success`.
+- Final combined Hostinger deployment action `108338490` reached terminal state
+  `success` and rebuilt the dev API and web images from `ee66a1b`.
+- Public `/health` and `/api/health` validation passed.
+- The public deployed main bundle contains all three new top-level menu labels.
+- Local verification: Ruff and TypeScript passed; dashboard configuration tests
+  passed `3/3`; Angular passed `45/45` tests across 12 files; production build
+  passed without warnings.
+- Final combined verification passed Ruff, Ruff formatting, mypy, `13/13`
+  focused backend tests, `13/13` Angular component tests, TypeScript, and the
+  Angular production build.
+- Real authenticated dev API acceptance confirmed all five configurable
+  Financial Operations destinations use `financial_operations`; the temporary
+  dashboard-layout and Roadmap fixtures were reset/removed successfully.
+- Authenticated browser acceptance remains open because no in-app or Chrome
+  browser backend is attached to the current execution environment. The saved
+  deterministic transformation-office credential is valid and returned
+  `/auth/me` HTTP `200`.
+
+Production promotion:
+
+- Not requested.
+
 ### 2026-08-08 - Dependency-aware Roadmap Explorer Gantt
 
-Status: deployed to development; authenticated UI/API acceptance pending
+Status: deployed to development; authenticated API acceptance complete; browser acceptance pending
 
 GitHub tracking:
 
 - Parent issue `#473`, acceptance issue `#478`, deploy-readiness issue `#479`,
   draft stacked PR `#480`.
 - Deployed application commit: `714cc73fde985a51a5718e3536973d879aea1296`.
+- Final combined dev validation commit:
+  `ee66a1baf449eebca24a2f068fa945fdf634f153`.
 - Initial Gantt application commit: `0f61ecba7b2eaac16a477b9837f44250771c5939`.
 - PR base: `feat/462-dashboard-improvements`; production promotion therefore
   also depends on completing the dashboard reorganization release.
@@ -77,16 +477,24 @@ Dev deployment and acceptance:
 - Environment: `https://transmuter-dev.ishirock.tech`.
 - Initial Hostinger deployment action `108325741` reached terminal state
   `success`; regression-fix action `108333564` also reached `success`.
+- Final combined Hostinger deployment action `108338490` reached terminal state
+  `success`.
 - Public `/health` and `/api/health` validation passed.
 - Local verification before the initial deploy: Ruff, `3/3` focused backend
   tests, `43/43` frontend tests, Angular compilation, and the production build
   passed. Regression-fix verification added the failing renderer test, then
   passed `44/44` frontend tests and an Angular production build without
   warnings. The roadmap lazy chunk reduced from about 690 kB to 38.53 kB.
-- Final real authenticated API/browser acceptance remains open. The ignored
-  saved fixture credential returns HTTP `401` for both the role and
-  tenant-admin identities, and no reusable browser backend is available in the
-  current execution environment. No credential was reset or exposed.
+- Real authenticated dev API acceptance used the deterministic ACME fixture,
+  loaded the seeded 33-milestone portfolio, created two dated temporary
+  milestone rows and one `finish_to_start` dependency with a five-day lag,
+  confirmed the Roadmap response returned the exact source, target, type, lag,
+  and full `2026-01-01` to `2028-12-31` range, then removed both temporary
+  milestones. The final portfolio returned to 33 milestones and zero
+  dependencies.
+- Browser acceptance remains open because no in-app or Chrome browser backend
+  is attached to the current execution environment. The ignored fixture
+  credential is valid; no credential was reset or exposed.
 
 Production promotion:
 
@@ -126,6 +534,9 @@ Dev deployment and acceptance:
 
 - Environment: `https://transmuter-dev.ishirock.tech`.
 - Hostinger deployment action `108319254` reached terminal state `success`.
+- Final combined dev validation commit
+  `ee66a1baf449eebca24a2f068fa945fdf634f153` was deployed by Hostinger action
+  `108338490`, which reached terminal state `success`.
 - API, web, and Hermes containers report `running`.
 - Public `/health` and `/api/health` validation passed.
 - Real authenticated API validation confirmed exactly three Dashboard entries,
@@ -137,6 +548,9 @@ Dev deployment and acceptance:
   to publish a tenant role-default layout.
 - Local verification before deploy: Angular production build, `43/43` frontend
   tests, Ruff, and `18/18` focused backend tests passed.
+- Post-deploy authenticated API acceptance confirmed the three canonical guide
+  slugs render sanitized HTML and both eight-widget layouts persist a personal
+  size change across reload before reset restores the inherited layout.
 - Browser acceptance remains pending because the execution environment exposed
   no in-app or Chrome browser backend. No production deployment was performed.
 

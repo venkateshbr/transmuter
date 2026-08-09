@@ -44,16 +44,6 @@ export const routes: Routes = [
     canActivate: [authGuard],
     children: [
       {
-        path: 'guides/:slug',
-        loadComponent: () =>
-          import('./features/platform-guides/platform-guides.component').then(m => m.PlatformGuidesComponent),
-      },
-      {
-        path: 'guides',
-        loadComponent: () =>
-          import('./features/platform-guides/platform-guides.component').then(m => m.PlatformGuidesComponent),
-      },
-      {
         path: 'platform/guides/:slug',
         canActivate: [authGuard],
         data: { roles: ['platform_admin'] },
@@ -81,8 +71,31 @@ export const routes: Routes = [
       },
       {
         path: 'operations',
-        loadComponent: () =>
-          import('./features/operations/operations-hub.component').then(m => m.OperationsHubComponent),
+        children: [
+          {
+            path: '',
+            loadComponent: () =>
+              import('./features/operations/operations-hub.component').then(m => m.OperationsHubComponent),
+          },
+          {
+            path: 'transformation',
+            data: { section: 'transformation' },
+            loadComponent: () =>
+              import('./features/operations/operations-hub.component').then(m => m.OperationsHubComponent),
+          },
+          {
+            path: 'financial',
+            data: { section: 'financial' },
+            loadComponent: () =>
+              import('./features/operations/operations-hub.component').then(m => m.OperationsHubComponent),
+          },
+          {
+            path: 'governance',
+            data: { section: 'governance' },
+            loadComponent: () =>
+              import('./features/operations/operations-hub.component').then(m => m.OperationsHubComponent),
+          },
+        ],
       },
       {
         path: 'financials',
