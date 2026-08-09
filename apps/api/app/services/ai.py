@@ -25,13 +25,13 @@ from app.core.rbac import (
     can_view_all_initiatives,
     has_capability,
 )
+from app.domain.financial_semantics import project_financial_entries
 from app.domain.financials import CostLineCreate, FinancialEntryUpdate, FinancialGridUpdate
 from app.domain.initiatives import InitiativeCreate
 from app.domain.kpis import KPICreate
 from app.domain.milestones import MilestoneCreate
 from app.domain.risks import RiskCreate
 from app.services.financial import FinancialService
-from app.domain.financial_semantics import project_financial_entries
 from app.services.initiative import InitiativeService
 from app.services.kpi import KPIService
 from app.services.milestone import MilestoneService
@@ -579,9 +579,7 @@ class AIService:
             )
         if action_type == "update_financial_entry":
             entry = FinancialEntryUpdate(**payload["data"])
-            return FinancialService(
-                self.client, self.current_user.tenant_id
-            ).update_financial_grid(
+            return FinancialService(self.client, self.current_user.tenant_id).update_financial_grid(
                 payload["initiative_id"], FinancialGridUpdate(entries=[entry])
             )
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported action")
@@ -1422,9 +1420,7 @@ class AIService:
     def _transition_draft(self, draft: CopilotDraftAction, new_status: str) -> bool:
         patch: dict[str, Any] = {
             "status": new_status,
-            "confirmed_at": (
-                draft.confirmed_at.isoformat() if new_status == "confirmed" else None
-            ),
+            "confirmed_at": (draft.confirmed_at.isoformat() if new_status == "confirmed" else None),
             "updated_at": datetime.now(UTC).isoformat(),
         }
         try:

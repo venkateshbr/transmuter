@@ -333,12 +333,8 @@ def _filter_ungrounded_model_items(
     content.risks_and_issues = [
         item for item in content.risks_and_issues if _claim_supported(item, segments)
     ]
-    content.assumptions = [
-        item for item in content.assumptions if _claim_supported(item, segments)
-    ]
-    content.parking_lot = [
-        item for item in content.parking_lot if _claim_supported(item, segments)
-    ]
+    content.assumptions = [item for item in content.assumptions if _claim_supported(item, segments)]
+    content.parking_lot = [item for item in content.parking_lot if _claim_supported(item, segments)]
     return content
 
 

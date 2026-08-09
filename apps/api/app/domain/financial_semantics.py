@@ -45,17 +45,15 @@ def project_financial_entries(
 ) -> list[dict[str, Any]]:
     """Project clean metric values into the established reporting response shape."""
     definitions_by_semantic_role(definitions)
-    definitions_by_id = {
-        str(row["id"]): row for row in definitions if row.get("is_active", True)
-    }
-    scenarios_by_id = {
-        str(row["id"]): row for row in scenarios if row.get("is_active", True)
-    }
+    definitions_by_id = {str(row["id"]): row for row in definitions if row.get("is_active", True)}
+    scenarios_by_id = {str(row["id"]): row for row in scenarios if row.get("is_active", True)}
     grouped: dict[tuple[str, int, int], dict[str, Any]] = {}
 
     for value_row in metric_values:
         initiative_id = str(value_row.get("initiative_id") or "")
-        if not initiative_id or (initiative_ids is not None and initiative_id not in initiative_ids):
+        if not initiative_id or (
+            initiative_ids is not None and initiative_id not in initiative_ids
+        ):
             continue
         definition = definitions_by_id.get(str(value_row.get("metric_definition_id")))
         scenario = scenarios_by_id.get(str(value_row.get("scenario_id")))
@@ -66,10 +64,7 @@ def project_financial_entries(
         if not suffix or not slot_prefix:
             continue
         year = int(value_row["year"])
-        month = int(
-            value_row.get("month")
-            or ((int(value_row.get("quarter") or 1) - 1) * 3 + 1)
-        )
+        month = int(value_row.get("month") or ((int(value_row.get("quarter") or 1) - 1) * 3 + 1))
         key = (initiative_id, year, month)
         entry = grouped.setdefault(
             key,
@@ -89,10 +84,7 @@ def project_financial_entries(
         entry[f"{slot_prefix}_{suffix}"] += Decimal(str(value_row.get("value") or "0"))
 
     return [
-        {
-            key: _money(value) if isinstance(value, Decimal) else value
-            for key, value in row.items()
-        }
+        {key: _money(value) if isinstance(value, Decimal) else value for key, value in row.items()}
         for row in grouped.values()
     ]
 

@@ -1666,9 +1666,7 @@ class FinancialRepository:
     ) -> list[dict]:  # type: ignore[type-arg]
         definitions = {
             role: row["id"]
-            for role, row in definitions_by_semantic_role(
-                self.list_metric_definitions()
-            ).items()
+            for role, row in definitions_by_semantic_role(self.list_metric_definitions()).items()
         }
         scenarios = {row["key"]: row["id"] for row in self.list_financial_scenarios()}
         missing_roles = {"revenue_uplift", "gross_profit_uplift"} - set(definitions)

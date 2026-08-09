@@ -3,8 +3,8 @@ from typing import Any
 from uuid import UUID
 
 from app.core.rbac import ROLE_WORKSTREAM_LEAD
-from app.repositories.dashboard import DashboardRepository
 from app.domain.financial_semantics import missing_semantic_roles, project_financial_entries
+from app.repositories.dashboard import DashboardRepository
 
 
 class DashboardService:

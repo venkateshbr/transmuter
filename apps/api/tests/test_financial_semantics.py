@@ -58,10 +58,8 @@ def test_duplicate_active_semantic_role_is_rejected() -> None:
 
 
 def test_missing_semantic_roles_are_explicit() -> None:
-    definitions = [
-        {"id": "one", "semantic_role": "revenue_uplift", "is_active": True}
-    ]
+    definitions = [{"id": "one", "semantic_role": "revenue_uplift", "is_active": True}]
 
-    assert missing_semantic_roles(
-        definitions, {"revenue_uplift", "gross_profit_uplift"}
-    ) == ["gross_profit_uplift"]
+    assert missing_semantic_roles(definitions, {"revenue_uplift", "gross_profit_uplift"}) == [
+        "gross_profit_uplift"
+    ]
