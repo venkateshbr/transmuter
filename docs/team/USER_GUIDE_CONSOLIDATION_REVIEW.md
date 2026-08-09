@@ -1,20 +1,24 @@
 # User Guide Consolidation Review
 
-Last reviewed: 2026-08-08  
-Parent issue: #462
+Last reviewed: 2026-08-09
+Parent issues: #462, #513
 
 ## Outcome
 
-The in-product catalogue was reduced from 16 overlapping guides to three
-canonical, role-oriented guides:
+The in-product catalogue was reduced from 16 overlapping guides to four
+canonical guides: three role-oriented operating guides and one implementation
+traceability guide:
 
 1. `transmuter-administration-guide.md`
 2. `transmuter-user-operations-guide.md`
 3. `transmuter-dashboard-reporting-guide.md`
+4. `transmuter-platform-design-guide.md`
 
-All use ACME Industrial Services and ACC-101 Invoice Automation as the same
-worked example. Historical sources remain in Git for traceability but are no
-longer published as parallel operating instructions.
+The operating guides use ACME Industrial Services and ACC-101 Invoice
+Automation as the same worked example. The design guide traces the complete
+shipped codebase by capability, UI, API, backend logic, and database table.
+Historical sources remain in Git for traceability but are no longer published
+as parallel operating instructions.
 
 ## Source-by-source disposition
 
@@ -61,7 +65,7 @@ longer published as parallel operating instructions.
 | Executive brief, Board Pack and drill-through | Dashboard & Reporting |
 | AI assistant and AI Insights boundary | Administration + User Operations |
 | Microsoft 365/Teams integration boundary | Administration + User Operations |
-| Platform guide library | Administration guide plus this internal review |
+| Platform guide library | Administration guide, Platform Design and Traceability Guide, plus this internal review |
 
 ## Corrections made during review
 
@@ -74,14 +78,14 @@ longer published as parallel operating instructions.
 - Initiative Portfolio is explicitly unchanged.
 - Dashboard editing is described as presentation configuration only; it never
   grants data access or edits business records.
-- The guide catalogue is available to authenticated tenant users as well as
-  platform administrators.
+- The guide catalogue is restricted to platform administrators; tenant users
+  do not see guide navigation and receive `403` from platform guide APIs.
 - Examples state source records, periods, scenarios, recurring treatment,
   formula boundaries, expected results, and reconciliation steps.
 
 ## Remaining verification boundary
 
-Release acceptance must render all three guides in the real Angular app, follow
+Release acceptance must render all four guides in the real Angular app, follow
 the ACC-101 procedures against deterministic seeded data and the running API,
 and verify links, headings, expected calculations, permissions, light/dark
 themes, layout persistence, mobile stacking, exports, and reset behavior.

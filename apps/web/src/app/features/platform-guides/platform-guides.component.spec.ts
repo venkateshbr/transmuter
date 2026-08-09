@@ -20,6 +20,20 @@ describe('PlatformGuidesComponent', () => {
       summary: 'Operate the complete transformation workflow.',
       reviewed_at: '2026-08-04',
     },
+    {
+      slug: 'dashboards-reporting',
+      category: 'Users',
+      title: 'Transmuter Dashboard and Reporting Guide',
+      summary: 'Interpret and customize decision surfaces.',
+      reviewed_at: '2026-08-09',
+    },
+    {
+      slug: 'platform-design',
+      category: 'Design',
+      title: 'Transmuter Platform Design and Traceability Guide',
+      summary: 'Trace business features through UI, API, logic, and data.',
+      reviewed_at: '2026-08-09',
+    },
   ];
   let getCalls: string[];
   let navigateCalls: unknown[][];
@@ -66,6 +80,8 @@ describe('PlatformGuidesComponent', () => {
     expect(getCalls).toEqual(['/platform/guides', '/platform/guides/administration']);
     expect(compiled.textContent).toContain('User guides and tutorials');
     expect(compiled.textContent).toContain('Transmuter Administration Guide');
+    expect(compiled.textContent).toContain('Transmuter Platform Design and Traceability Guide');
+    expect(componentText(compiled)).toContain('4Published guides');
     expect(compiled.querySelector('[data-testid="published-guide"] h2')).toBeTruthy();
     expect(compiled.querySelector('[data-testid="published-guide"] table')).toBeTruthy();
   });
@@ -87,3 +103,7 @@ describe('PlatformGuidesComponent', () => {
     expect(component.guide().title).toBe('Transmuter User Operations Guide');
   });
 });
+
+function componentText(element: HTMLElement): string {
+  return (element.textContent || '').replace(/\s+/g, ' ').trim();
+}

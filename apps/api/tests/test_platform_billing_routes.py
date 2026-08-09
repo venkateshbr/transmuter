@@ -40,10 +40,11 @@ def test_platform_admin_can_list_and_read_published_user_guides() -> None:
 
     assert listing.status_code == 200
     items = listing.json()["items"]
-    assert len(items) == 3
+    assert len(items) == 4
     assert items[0]["slug"] == "administration"
     assert any(item["slug"] == "user-operations" for item in items)
     assert any(item["slug"] == "dashboards-reporting" for item in items)
+    assert any(item["slug"] == "platform-design" for item in items)
 
     detail = client.get("/platform/guides/administration", headers=_platform_headers())
 
@@ -52,6 +53,10 @@ def test_platform_admin_can_list_and_read_published_user_guides() -> None:
     assert guide["title"] == "Transmuter Administration Guide"
     assert "<table>" in guide["html"]
     assert "Microsoft 365" in guide["html"]
+
+    design = client.get("/platform/guides/platform-design", headers=_platform_headers())
+    assert design.status_code == 200
+    assert design.json()["category"] == "Design"
 
 
 def test_platform_guide_routes_reject_unknown_guides_and_tenant_roles() -> None:

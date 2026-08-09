@@ -9,6 +9,8 @@ const platformCredentials = JSON.parse(
 const localCredentials = JSON.parse(readFileSync(resolve(repo, 'credentials.json'), 'utf8'));
 const tenantCredentials = localCredentials.five_tenant_fixture;
 const tenantAdmin = localCredentials.runbook_e2e.users.acme_tenant_admin;
+const platformAccessToken = process.env.PLATFORM_ADMIN_ACCESS_TOKEN;
+const tenantAccessToken = process.env.TENANT_ADMIN_ACCESS_TOKEN;
 const baseUrl = tenantCredentials.base_url;
 const deployedCommit = process.env.TRANSMUTER_DEPLOYED_COMMIT;
 if (
@@ -20,7 +22,7 @@ if (
 if (!deployedCommit || !/^[0-9a-f]{7,40}$/i.test(deployedCommit)) {
   throw new Error('TRANSMUTER_DEPLOYED_COMMIT must identify the deployed dev commit.');
 }
-const evidenceDir = resolve(repo, 'scratch/issue-447');
+const evidenceDir = resolve(repo, 'scratch/issue-513');
 const results = { commit: deployedCommit, environment: baseUrl, scenarios: [], pageErrors: [], serverErrors: [] };
 
 function monitor(page) {
@@ -38,6 +40,16 @@ async function login(page, email, password, expectedPath) {
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in to Transmuter' }).click();
   await page.waitForURL(url => url.pathname === expectedPath, { timeout: 30_000 });
+}
+
+async function loginOrUseToken(page, email, password, expectedPath, accessToken) {
+  if (accessToken) {
+    await page.addInitScript(token => localStorage.setItem('access_token', token), accessToken);
+    await page.goto(`${baseUrl}${expectedPath}`);
+    await page.waitForURL(url => url.pathname === expectedPath, { timeout: 30_000 });
+    return;
+  }
+  await login(page, email, password, expectedPath);
 }
 
 async function scenario(name, work) {
@@ -63,16 +75,23 @@ test('published guides and current platform capabilities', async ({ browser }) =
   try {
 
   await scenario('Platform-admin guide library and all published sources', async () => {
-    await login(platformPage, platformCredentials.email, platformCredentials.password, '/platform');
+    await loginOrUseToken(
+      platformPage,
+      platformCredentials.email,
+      platformCredentials.password,
+      '/platform',
+      platformAccessToken,
+    );
     await expect(platformPage.getByRole('link', { name: 'User Guides' })).toBeVisible();
     await platformPage.getByRole('link', { name: 'User Guides' }).click();
     await platformPage.waitForURL(/\/platform\/guides/);
     await expect(platformPage.getByTestId('platform-guide-library')).toBeVisible();
+    await expect(platformPage.getByText('4', { exact: true }).first()).toBeVisible();
     await expect(platformPage.getByText('3', { exact: true }).first()).toBeVisible();
-    await expect(platformPage.getByText('2', { exact: true }).first()).toBeVisible();
     const guideButtons = platformPage.locator('[data-testid^="guide-index-"]');
-    await expect(guideButtons).toHaveCount(3);
+    await expect(guideButtons).toHaveCount(4);
     const slugs = await guideButtons.evaluateAll(nodes => nodes.map(node => node.dataset.testid.replace('guide-index-', '')));
+    expect(slugs).toContain('platform-design');
     for (const slug of slugs) {
       const response = await platformPage.goto(`${baseUrl}/platform/guides/${slug}`);
       expect(response?.status()).toBe(200);
@@ -106,11 +125,12 @@ test('published guides and current platform capabilities', async ({ browser }) =
     await anonymousPage.waitForURL(/\/auth\/login/);
     const tenantContext = await browser.newContext();
     const tenantPage = await tenantContext.newPage();
-    await login(
+    await loginOrUseToken(
       tenantPage,
       tenantAdmin.email,
       tenantAdmin.password,
       '/dashboard',
+      tenantAccessToken,
     );
     await expect(tenantPage.getByRole('link', { name: 'User Guides' })).toHaveCount(0);
     await tenantPage.goto(`${baseUrl}/platform/guides`);
