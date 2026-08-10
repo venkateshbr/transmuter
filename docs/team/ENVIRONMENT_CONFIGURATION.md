@@ -107,6 +107,27 @@ are populated.
 Security rule: never send raw PII to external LLM APIs. Mask email, phone, and
 display names before tool or model calls.
 
+## Microsoft 365 Connector
+
+The current connector uses one Transmuter-managed multitenant Microsoft Entra
+application per environment. These values are platform secrets/configuration,
+not customer settings:
+
+| Variable | Required for Microsoft connector | Purpose |
+| --- | --- | --- |
+| `APP_PUBLIC_URL` | Yes | Public HTTPS origin. The API derives `/api/meeting-integrations/microsoft/oauth/callback` from it. |
+| `MICROSOFT_GRAPH_CLIENT_ID` | Yes | Application/client ID of the environment's Transmuter-managed multitenant app registration. |
+| `MICROSOFT_GRAPH_CLIENT_SECRET` | Yes | Protected credential for that application registration; never expose it in Admin, documentation, logs or test output. |
+| `ENCRYPTION_KEY` | Yes | Environment-specific Fernet-compatible key used to protect integration tokens and other encrypted metadata. |
+
+Do not configure `MICROSOFT_GRAPH_TENANT_ID`,
+`MICROSOFT_GRAPH_REDIRECT_URI`, or `MICROSOFT_GRAPH_SCOPES`; they are obsolete.
+Each customer enters its canonical Entra Directory ID in **Admin → Microsoft
+365**, the callback is derived from `APP_PUBLIC_URL`, and the exact seven scopes
+are code-owned. Development and production use different application
+registrations and credentials. Customer-managed app credentials (BYOA) are not
+currently accepted by the Admin UI and are deferred under GitHub issue #546.
+
 ## Billing And Stripe
 
 Billing is required for public SaaS signup and tenant provisioning through
@@ -122,7 +143,7 @@ checkout. Use Stripe test keys for sandbox and live keys only for production.
 | `STRIPE_PRICE_TEAM_ANNUAL` | Fallback | Stripe Price ID for 1-50 user annual tier when platform admin config is unset. |
 | `STRIPE_PRICE_BUSINESS_MONTHLY` | Fallback | Stripe Price ID for 51-100 user monthly tier when platform admin config is unset. |
 | `STRIPE_PRICE_BUSINESS_ANNUAL` | Fallback | Stripe Price ID for 51-100 user annual tier when platform admin config is unset. |
-| `ENCRYPTION_KEY` | Yes | Base64 32-byte Fernet-compatible key for encrypted billing metadata. |
+| `ENCRYPTION_KEY` | Yes | Base64 32-byte Fernet-compatible key for encrypted integration tokens and billing metadata. |
 
 Stripe Price IDs are configured remotely in Platform Control (`/platform`) by
 the platform admin. The API reads the platform billing price configuration first
@@ -236,6 +257,9 @@ Before local or production startup:
 - Stripe keys, webhook secret, and effective Price IDs from Platform Control or
   env fallback all come from the same Stripe mode (`test` or `live`), never
   mixed.
+- When Microsoft 365 is enabled, its client ID/secret belong to the current
+  environment's Transmuter-managed multitenant app; each customer Directory ID
+  is saved in tenant Admin, not `.env`.
 - `PLATFORM_ADMIN_EMAILS` includes the intended operator emails, and
   `PLATFORM_ADMIN_BOOTSTRAP_EMAIL` is either blank or included in that allowlist.
 - `TRANSMUTER_API_URL` is `/api` for the production web container unless there is

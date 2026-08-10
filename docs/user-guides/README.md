@@ -1,6 +1,6 @@
 # Transmuter User Guides
 
-Last reviewed: 2026-08-09
+Last reviewed: 2026-08-10
 
 The published guide set is intentionally consolidated into four documents:
 
@@ -30,5 +30,14 @@ unsaved row, hide a used metric, or permanently delete an unused custom metric
 after dependency review and exact-key confirmation. The detailed financial
 configuration reference remains linked for administrators who need every
 blocker category and the worked `warehouse_hours_saved` example.
+
+For Microsoft 365, the Administration and Platform Design guides describe the
+currently shipped **Transmuter-managed multitenant application** model. The
+application/client credential is common to one Transmuter environment; each
+customer retains its own Entra Directory ID, local enterprise application
+(service principal), consent, organizer and encrypted tokens. Customer-managed
+app registrations (BYOA) are a deferred enterprise option tracked in GitHub
+issue [#546](https://github.com/venkateshbr/transmuter/issues/546), not a field
+or workflow available in the current Admin UI.
 
 Older ACME, Ishirock, financial walkthrough, remediation, and validation documents remain in the repository as historical/reference material. They are no longer published in the in-product guide catalog and must not be treated as the current operating instructions when they conflict with these four guides.

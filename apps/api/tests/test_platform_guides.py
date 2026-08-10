@@ -30,7 +30,7 @@ def test_guide_renderer_formats_tables_and_rewrites_internal_guide_links() -> No
     guide = get_platform_guide("administration")
 
     assert guide is not None
-    assert guide["reviewed_at"] == "2026-08-09"
+    assert guide["reviewed_at"] == "2026-08-10"
     assert "<table>" in guide["html"]
     assert 'href="/platform/guides/user-operations"' in guide["html"]
     assert "<script" not in guide["html"].lower()
@@ -48,6 +48,10 @@ def test_administration_guide_documents_microsoft_365_connector_setup() -> None:
     assert "MICROSOFT_GRAPH_CLIENT_SECRET" in html
     assert "ENCRYPTION_KEY" in html
     assert "Sync from Microsoft" in html
+    assert "Transmuter-managed" in html
+    assert "customer-managed application mode" in html
+    assert "BYOA" in html
+    assert "Pre-consent development test" in html
 
 
 def test_dashboard_guide_explains_layouts_bankable_plan_and_locked_waterline() -> None:
@@ -83,10 +87,12 @@ def test_platform_design_guide_traces_all_implementation_layers() -> None:
 
     assert guide is not None
     assert guide["category"] == "Design"
-    assert guide["reviewed_at"] == "2026-08-09"
+    assert guide["reviewed_at"] == "2026-08-10"
     html = guide["html"]
     assert "Business feature" in html
     assert "API module catalogue" in html
     assert "Database catalogue" in html
     assert "financial_metric_formula_dependencies" in html
     assert "tenant deletion" in html.lower()
+    assert "Customer managed (BYOA)" in html
+    assert "Not implemented" in html

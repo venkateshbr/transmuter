@@ -1,6 +1,6 @@
 # Transmuter Platform Design and Traceability Guide
 
-Last reviewed: 2026-08-09
+Last reviewed: 2026-08-10
 
 This is the comprehensive implementation-facing guide for Transmuter platform
 administrators, product owners, architects, developers, testers, and support
@@ -499,6 +499,20 @@ code-owned. Each customer tenant configures only its Entra Directory ID; the
 verified directory, organizer, actual granted scopes, consent context and
 encrypted tokens remain tenant-scoped. Directory changes require disconnect and
 fresh consent.
+
+The shipped connector mode and the deferred enterprise option are deliberately
+separate:
+
+| Mode | Application ownership | Tenant isolation | Product status |
+|---|---|---|---|
+| Transmuter managed | One multitenant application/client credential per Transmuter environment | Customer-specific Directory ID, service principal, consent, authority, organizer, grants, OAuth state and encrypted tokens | Implemented and accepted in development |
+| Customer managed (BYOA) | Separate customer-owned application registration and credential | All of the above plus a tenant-specific application identity and credential lifecycle | Not implemented; requirements tracked in GitHub #546 |
+
+BYOA must be implemented as a distinct fail-closed connector mode. It requires
+a managed secret vault, write-only credential onboarding, safe metadata and
+expiry reporting, atomic rotation, app/tenant validation, fresh consent and no
+fallback or token reuse between application registrations. A client secret must
+never be added to `microsoft_graph_tenant_configs` or exposed by readiness.
 
 ## 13. AI architecture
 
