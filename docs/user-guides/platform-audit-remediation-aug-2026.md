@@ -632,6 +632,16 @@ documentation impact, and security-review trigger.
   readiness, and keyboard interactions. Automated axe evidence supplements,
   but does not replace, manual keyboard/screen-reader/zoom review.
 
+Reconciliation evidence (10 August 2026): the residual implementation is on PR
+`#535` and deployed to development. The real seeded-browser suite passed all
+five representative pages with zero configured axe violations, browser errors,
+or HTTP 5xx and passed the dashboard, Roadmap, and pipeline keyboard journeys.
+The real API returned seven exact Microsoft scopes, eleven governed payback
+rows, and denied a viewer with `403`. Microsoft correctly remains disconnected
+until an environment administrator completes the external Entra registration
+and tenant organizer consent; that external action and every production action
+remain outside this delivery.
+
 ### Deferred from this plan
 
 - all production work and promotion;
