@@ -83,6 +83,13 @@ const PIPELINE_SORT_FIELDS = new Set([
 
     .rag-dot-red { box-shadow: 0 0 0 3px rgba(239,68,68,0.2); }
 
+    .priority-high { color: #991b1b; background: rgba(239,68,68,.12); border-color: rgba(153,27,27,.35); }
+    .priority-medium { color: #92400e; background: rgba(245,158,11,.12); border-color: rgba(146,64,14,.35); }
+    .priority-low { color: #374151; background: rgba(107,114,128,.12); border-color: rgba(55,65,81,.35); }
+    :host-context(.dark) .priority-high { color: #fca5a5; }
+    :host-context(.dark) .priority-medium { color: #fcd34d; }
+    :host-context(.dark) .priority-low { color: #d1d5db; }
+
     .filter-panel {
       min-width: 150px;
       border: 1px solid var(--t-border);
@@ -310,7 +317,7 @@ const PIPELINE_SORT_FIELDS = new Set([
                     {{ stage.name }}
                   </span>
                   <span class="text-xs rounded-full px-2 py-0.5 font-medium"
-                        style="background:var(--t-border);color:var(--t-text-secondary)">
+                        style="background:var(--t-border);color:var(--t-text-primary)">
                     {{ stageItems.length }}
                   </span>
                 </div>
@@ -373,21 +380,18 @@ const PIPELINE_SORT_FIELDS = new Set([
                             style="color:var(--t-text-secondary)">
                         {{ item.initiative_code }}
                       </span>
-                      <a [routerLink]="['/initiatives', item.id]"
-                         (click)="$event.stopPropagation()"
-                         (keydown)="$event.stopPropagation()"
-                         class="text-sm font-bold truncate group-hover:text-[var(--t-accent)] transition-colors"
+                      <span class="text-sm font-bold truncate group-hover:text-[var(--t-accent)] transition-colors"
                          style="color:var(--t-text-primary)">
                         {{ item.name }}
-                      </a>
+                      </span>
                     </div>
 
                     <!-- Priority -->
                     <div class="flex justify-center">
                       <span class="text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-lg shadow-sm border"
-                            [style.background]="priorityBg(item.priority)"
-                            [style.color]="priorityFg(item.priority)"
-                            [style.border-color]="priorityFg(item.priority) + '33'">
+                            [class.priority-high]="item.priority === 'high'"
+                            [class.priority-medium]="item.priority === 'medium'"
+                            [class.priority-low]="item.priority !== 'high' && item.priority !== 'medium'">
                         {{ item.priority }}
                       </span>
                     </div>
@@ -924,14 +928,6 @@ export class PipelineComponent {
 
   ragColor(rag: string): string {
     return rag === 'red' ? 'var(--t-red)' : rag === 'amber' ? 'var(--t-amber)' : 'var(--t-green)';
-  }
-
-  priorityBg(p: string): string {
-    return p === 'high' ? 'rgba(239,68,68,.12)' : p === 'medium' ? 'rgba(245,158,11,.12)' : 'rgba(107,114,128,.12)';
-  }
-
-  priorityFg(p: string): string {
-    return p === 'high' ? '#f87171' : p === 'medium' ? '#fbbf24' : '#9ca3af';
   }
 
   pressureColor(score: string | null): string {
