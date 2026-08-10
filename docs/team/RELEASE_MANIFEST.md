@@ -100,6 +100,16 @@ Development acceptance:
   directory/service-principal/consent/token state, include the founder testing
   checklist, and identify customer-managed applications (BYOA) as deferred
   issue `#546` rather than a currently available Admin setting.
+- Documentation reconciliation was merged in PR `#547` at `74bc297`. Hostinger
+  action `108606517` accepted the commit but retained the prior image, so the
+  VPS-local fallback rebuilt only the development API as
+  `transmuter-api:hostinger-dev-74bc297`; web, Hermes, database, volumes and
+  environment were preserved. Public health, deployed guide SHA-256 equality,
+  all four Platform Admin guide pages, search/filter/deep links, dark/mobile
+  rendering and normal-tenant guide denial passed against the real dev app.
+  The ignored platform-admin password fixture was stale; the acceptance run used
+  a five-minute test token generated inside the running API without changing an
+  account or exposing the signing secret.
 - Angular `46/46` tests, production build, TypeScript, Prettier, focused backend
   Microsoft integration tests, Ruff, mypy, migration drift/spec validation, and
   all GitHub PR checks passed. The broad backend suite still has known
