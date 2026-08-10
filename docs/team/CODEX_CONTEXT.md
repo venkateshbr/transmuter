@@ -58,6 +58,14 @@ replace them.
   use the shipped Transmuter-managed multitenant application: common client
   credential per environment, with tenant-specific Directory ID, local service
   principal/consent, authority, organizer, grants and encrypted tokens.
+- Microsoft connector documentation reconciliation PR `#547` is deployed in
+  the development API image `transmuter-api:hostinger-dev-74bc297`. Hostinger
+  action `108606517` retained the prior image, so the API-only VPS fallback was
+  used without restarting web or Hermes and without changing schema/data.
+  Deployed guide hashes and real Platform Admin/tenant-denial browser acceptance
+  passed. The repository-root ignored platform-admin password fixture is stale;
+  do not treat it as a product login failure or rotate an account merely to make
+  local automation pass.
 - Functional remediation is deployed to development under PR `#525`. The
   `ai_copilot_actions` migration is applied only to `transmuter_dev`; the API
   now supports tenant-scoped cancellation and atomic, exactly-once confirmation.
