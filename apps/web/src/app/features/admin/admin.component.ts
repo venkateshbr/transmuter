@@ -11,6 +11,9 @@ const DEFAULT_REBASELINE_ROLES = ['transformation_office', 'finance_lead', 'pmo_
 
 interface MicrosoftReadiness {
   configured: boolean;
+  platform_configured: boolean;
+  tenant_directory_configured: boolean;
+  tenant_directory_id: string | null;
   environment: string;
   deployment_schema: string;
   expected_redirect_uri: string | null;
@@ -245,7 +248,7 @@ interface MicrosoftReadiness {
               <section class="grid gap-6 p-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
                 <div class="space-y-5">
                   @if (microsoftIntegrationMessage()) {
-                    <div class="border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm font-bold text-emerald-600">
+                    <div role="status" aria-live="polite" class="border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm font-bold text-emerald-600">
                       {{ microsoftIntegrationMessage() }}
                     </div>
                   }
@@ -281,9 +284,9 @@ interface MicrosoftReadiness {
                           <dd class="mt-1 break-all text-xs font-bold text-[var(--t-text-primary)]">{{ readiness.environment }} / {{ readiness.deployment_schema }}</dd>
                         </div>
                         <div>
-                          <dt class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Configuration</dt>
-                          <dd class="mt-1 text-xs font-bold text-[var(--t-text-primary)]">{{ readiness.configured ? 'Valid' : 'Action required' }}</dd>
-                          @if (readiness.configuration_error_code) {
+                          <dt class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Platform application</dt>
+                          <dd class="mt-1 text-xs font-bold text-[var(--t-text-primary)]">{{ readiness.platform_configured ? 'Managed and ready' : 'Operator action required' }}</dd>
+                          @if (readiness.configuration_error_code && readiness.configuration_error_code !== 'missing_tenant_directory') {
                             <dd class="mt-1 text-[10px] text-[var(--t-text-secondary)]">Code: {{ microsoftStatusLabel(readiness.configuration_error_code) }}</dd>
                           }
                         </div>
@@ -300,6 +303,48 @@ interface MicrosoftReadiness {
                           </dd>
                         </div>
                       </dl>
+                    </section>
+
+                    <section class="border border-[var(--t-border)] bg-[var(--t-surface-raised)] p-5" aria-labelledby="microsoft-directory-title">
+                      <div class="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+                        <div class="min-w-0 flex-1">
+                          <p class="text-[10px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Tenant-owned configuration</p>
+                          <h4 id="microsoft-directory-title" class="mt-1 text-lg font-black text-[var(--t-text-primary)]">Microsoft Entra directory</h4>
+                          <p class="mt-2 max-w-2xl text-sm leading-6 text-[var(--t-text-secondary)]">
+                            Enter the Directory (tenant) ID from this customer's Microsoft Entra overview. Transmuter verifies this exact directory during organizer consent. Application credentials, callback and permissions remain centrally managed.
+                          </p>
+                          <label for="microsoft-directory-id" class="mt-4 block text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Directory (tenant) ID</label>
+                          <input
+                            id="microsoft-directory-id"
+                            type="text"
+                            inputmode="text"
+                            autocomplete="off"
+                            spellcheck="false"
+                            maxlength="36"
+                            [ngModel]="microsoftTenantDirectoryId()"
+                            (ngModelChange)="microsoftTenantDirectoryId.set($event)"
+                            [disabled]="microsoftIntegrationMutating() || !!microsoftConnection()"
+                            aria-describedby="microsoft-directory-help"
+                            placeholder="00000000-0000-0000-0000-000000000000"
+                            class="mt-2 w-full border border-[var(--t-border)] bg-[var(--t-surface)] px-3 py-2 font-mono text-sm text-[var(--t-text-primary)] outline-none focus:border-[var(--t-accent)] disabled:cursor-not-allowed disabled:opacity-60"
+                          />
+                          <p id="microsoft-directory-help" class="mt-2 text-xs leading-5 text-[var(--t-text-secondary)]">
+                            @if (microsoftConnection()) {
+                              Disconnect the organizer before changing the directory. Existing Microsoft event ownership is not transferred automatically.
+                            } @else {
+                              Saving a different directory cancels any unfinished authorization attempt for this tenant.
+                            }
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          (click)="saveMicrosoftTenantDirectory()"
+                          [disabled]="microsoftIntegrationMutating() || !!microsoftConnection() || !microsoftTenantDirectoryId().trim()"
+                          class="btn-primary text-xs"
+                          aria-label="Save Microsoft Entra directory ID">
+                          {{ microsoftIntegrationMutating() ? 'Saving...' : 'Save directory' }}
+                        </button>
+                      </div>
                     </section>
                   }
 
@@ -1152,6 +1197,7 @@ export class AdminComponent implements OnInit {
   microsoftIntegrationMutating = signal(false);
   microsoftIntegrationMessage = signal<string | null>(null);
   microsoftIntegrationError = signal<string | null>(null);
+  microsoftTenantDirectoryId = signal('');
   cleanupPreview = signal<any>({ object_counts: {}, preserved_objects: [] });
   cleanupResult = signal<any | null>(null);
   cleanupError = signal<string | null>(null);
@@ -1323,7 +1369,10 @@ export class AdminComponent implements OnInit {
     this.microsoftIntegrationError.set(null);
     this.microsoftReadiness.set(null);
     this.api.get<MicrosoftReadiness>('/meeting-integrations/microsoft/readiness').subscribe({
-      next: readiness => this.microsoftReadiness.set(readiness),
+      next: readiness => {
+        this.microsoftReadiness.set(readiness);
+        this.microsoftTenantDirectoryId.set(readiness.tenant_directory_id || '');
+      },
       error: err => {
         this.microsoftIntegrationError.set(err.error?.detail || 'Could not load Microsoft 365 deployment readiness.');
       },
@@ -1358,7 +1407,8 @@ export class AdminComponent implements OnInit {
   }
 
   microsoftReadinessHeadline(readiness: MicrosoftReadiness): string {
-    if (!readiness.configured) return 'Environment configuration required';
+    if (!readiness.platform_configured) return 'Environment configuration required';
+    if (!readiness.tenant_directory_configured) return 'Tenant directory required';
     if (readiness.connected) return 'Microsoft 365 is ready';
     if (readiness.connection_status === 'reconnect_required') return 'Organizer reconnection required';
     return 'Organizer authorization required';
@@ -1367,6 +1417,9 @@ export class AdminComponent implements OnInit {
   microsoftNextAction(readiness: MicrosoftReadiness): string {
     if (readiness.next_action === 'configure_environment') {
       return 'Ask the development environment operator to correct the connector configuration, then refresh this page.';
+    }
+    if (readiness.next_action === 'configure_tenant_directory') {
+      return 'Enter and save this customer’s Microsoft Entra Directory (tenant) ID before authorizing an organizer.';
     }
     if (readiness.next_action === 'reconnect_organizer') {
       return `Reconnect the tenant organizer${readiness.reconnect_reason ? ` (${this.microsoftStatusLabel(readiness.reconnect_reason)})` : ''}.`;
@@ -1394,6 +1447,28 @@ export class AdminComponent implements OnInit {
       error: err => {
         this.microsoftIntegrationMutating.set(false);
         this.microsoftIntegrationError.set(err.error?.detail || 'Could not start Microsoft OAuth.');
+      },
+    });
+  }
+
+  saveMicrosoftTenantDirectory(): void {
+    if (this.microsoftIntegrationMutating()) return;
+    this.microsoftIntegrationMutating.set(true);
+    this.microsoftIntegrationError.set(null);
+    this.microsoftIntegrationMessage.set(null);
+    this.api.put<MicrosoftReadiness>('/meeting-integrations/microsoft/configuration', {
+      directory_tenant_id: this.microsoftTenantDirectoryId().trim(),
+    }).subscribe({
+      next: readiness => {
+        this.microsoftReadiness.set(readiness);
+        this.microsoftTenantDirectoryId.set(readiness.tenant_directory_id || '');
+        this.microsoftIntegrationMutating.set(false);
+        this.microsoftIntegrationMessage.set('Microsoft Entra directory saved for this tenant.');
+        this.loadMeetingIntegrations();
+      },
+      error: err => {
+        this.microsoftIntegrationMutating.set(false);
+        this.microsoftIntegrationError.set(err.error?.detail || 'Could not save the Microsoft Entra directory.');
       },
     });
   }

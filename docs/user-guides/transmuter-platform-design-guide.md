@@ -482,16 +482,23 @@ sent only through the governed workflow.
 
 | Trace | Implementation |
 |---|---|
-| UI | Admin Microsoft 365 tab with secret-free deployment readiness, tenant connection/consent state and next action; meeting/session scheduling controls |
-| API | integration status; `GET /meeting-integrations/microsoft/readiness`; OAuth start/callback/disconnect; meeting/session external-event creation; transcript sync |
-| Logic | `MeetingIntegrationService`, `MeetingIntegrationRepository`, `MicrosoftGraphMeetingProvider`; PKCE/state/browser binding, deployment fingerprint, encrypted tokens, generation checks, Graph scope validation |
-| Data | `integration_connections`, `integration_oauth_states`, `meeting_external_events` |
+| UI | Admin Microsoft 365 tab with platform readiness, tenant-owned Entra Directory ID, connection/consent state and next action; meeting/session scheduling controls |
+| API | integration status; readiness; tenant configuration PUT; OAuth start/callback/disconnect; meeting/session external-event creation; transcript sync |
+| Logic | `MeetingIntegrationService`, `MeetingIntegrationRepository`, `MicrosoftGraphMeetingProvider`; platform-managed multitenant app credential; tenant-specific authority; PKCE/state/browser binding; deployment+directory fingerprint; encrypted tokens; generation and Graph-scope validation |
+| Data | `microsoft_graph_tenant_configs`, `integration_connections`, `integration_oauth_states`, `meeting_external_events` |
 | External | Microsoft Entra OAuth and Graph calendar/online meeting/transcript APIs |
 
 Connector failure degrades only integration actions. Local meetings, agendas,
 artifacts, minutes, and actions continue. Disconnect/delete removes Transmuter
 tokens and mappings but does not claim to remove provider-retained calendar or
 compliance records.
+
+The Microsoft application/client credential belongs to the Transmuter
+environment and remains in its secret store. Callback and scopes are derived or
+code-owned. Each customer tenant configures only its Entra Directory ID; the
+verified directory, organizer, actual granted scopes, consent context and
+encrypted tokens remain tenant-scoped. Directory changes require disconnect and
+fresh consent.
 
 ## 13. AI architecture
 
@@ -673,6 +680,7 @@ included in dynamic platform deletion preview.
 | `meeting_artifacts` | Decision/action/risk/update evidence and record links |
 | `meeting_notes_workflow_runs` | Transcript-to-artifact review workflow |
 | `meeting_external_events` | Provider event/online meeting mapping and sync state |
+| `microsoft_graph_tenant_configs` | Tenant-owned Entra Directory ID and configuration actor/timestamps; no client credential or token |
 | `integration_connections` | Encrypted tenant connector credentials and environment fingerprint |
 | `integration_oauth_states` | Expiring PKCE/state/browser-bound OAuth transaction |
 

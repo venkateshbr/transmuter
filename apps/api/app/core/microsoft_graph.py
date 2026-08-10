@@ -125,15 +125,16 @@ def has_required_graph_scopes(scopes: str | Iterable[str]) -> bool:
 def build_microsoft_graph_context(
     settings_obj: object,
     deployment_schema: str,
+    entra_tenant_id: str,
 ) -> MicrosoftGraphContext:
-    """Build one normalized, immutable deployment boundary for Graph access."""
+    """Build one normalized, immutable deployment and tenant Graph boundary."""
     environment = _canonical_deployment_value(
         _setting(settings_obj, "environment"),
         "invalid_environment",
     )
     schema = _canonical_deployment_value(deployment_schema, "invalid_deployment_schema")
     tenant_id = _canonical_guid(
-        _setting(settings_obj, "microsoft_graph_tenant_id"),
+        entra_tenant_id,
         "invalid_tenant_id",
     )
     client_id = _canonical_guid(
@@ -149,20 +150,10 @@ def build_microsoft_graph_context(
     )
 
     app_origin = _canonical_app_origin(_setting(settings_obj, "app_public_url"))
-    expected_redirect_uri = f"{app_origin}{MICROSOFT_GRAPH_CALLBACK_PATH}"
-    configured_redirect_uri = _optional_string(
-        _setting(settings_obj, "microsoft_graph_redirect_uri")
-    )
-    if configured_redirect_uri and configured_redirect_uri != expected_redirect_uri:
-        raise MicrosoftGraphConfigurationError("invalid_redirect_uri")
-    redirect_uri = configured_redirect_uri or expected_redirect_uri
-    _validate_callback_uri(redirect_uri, expected_redirect_uri)
+    redirect_uri = f"{app_origin}{MICROSOFT_GRAPH_CALLBACK_PATH}"
+    _validate_callback_uri(redirect_uri, redirect_uri)
 
-    scopes = normalize_scope_set(_setting(settings_obj, "microsoft_graph_scopes"))
-    if not REQUIRED_MICROSOFT_GRAPH_CONTEXT_SCOPES.issubset(scopes):
-        raise MicrosoftGraphConfigurationError("missing_required_scopes")
-    if set(scopes) != REQUIRED_MICROSOFT_GRAPH_CONTEXT_SCOPES:
-        raise MicrosoftGraphConfigurationError("unreviewed_scopes")
+    scopes = tuple(sorted(REQUIRED_MICROSOFT_GRAPH_CONTEXT_SCOPES))
 
     encryption_key_fingerprint = _fingerprint_secret(
         "encryption-key",
@@ -202,6 +193,11 @@ def build_microsoft_graph_context(
         discovery_url=f"{issuer}/.well-known/openid-configuration",
         jwks_url=f"{authority_url}/discovery/v2.0/keys",
     )
+
+
+def canonical_microsoft_directory_id(value: Any) -> str:
+    """Validate a tenant-admin supplied Entra Directory ID."""
+    return _canonical_guid(value, "invalid_tenant_id")
 
 
 def validate_microsoft_id_token(

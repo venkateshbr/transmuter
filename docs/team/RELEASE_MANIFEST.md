@@ -36,6 +36,30 @@ Deployment note:
 
 ## Current Release Entries
 
+### 2026-08-10 - Tenant-native Microsoft 365 Consent
+
+Status: implementation and development acceptance in progress; production excluded
+
+GitHub tracking:
+
+- Parent `#536`; requirements `#537`; architecture `#538`; design `#539`;
+  backend `#540`; frontend `#541`; Prahari `#542`; Aksha `#543`; Sthira `#544`.
+- Branch `feat/536-tenant-native-microsoft-consent`.
+- Clean pre-change release tag `v1.4.0` at `32a123a`.
+
+Scope:
+
+- Replace the environment-wide Entra Directory ID with a tenant-admin-managed,
+  tenant-scoped Directory ID.
+- Keep the multitenant SaaS application ID/credential environment-scoped, derive
+  the callback from `APP_PUBLIC_URL`, and own the exact permission set in code.
+- Add tenant-scoped configuration storage/RLS, safe backfill from verified
+  existing connections, locked/audited mutation, Admin configuration UX, and
+  real cross-tenant acceptance.
+- Apply `supabase/migrations/20260810000001_tenant_native_microsoft_graph.sql`
+  only to `transmuter_dev` during this release. Production requires a separate
+  explicit founder instruction.
+
 ### 2026-08-10 - Residual Functional and Accessibility Hardening
 
 Status: deployed to development; API, security, keyboard, accessibility, and

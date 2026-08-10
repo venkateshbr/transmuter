@@ -56,6 +56,7 @@ application and deployment fixes. Production code and schema were not changed.
 | F4 | Dashboard widgets retain drag-and-drop plus accessible move, resize, hide, restore, save, publish, reset, and polite announcements. Roadmap Explorer renders scheduled spans, point milestones, dependency connectors, invalid/missing-schedule states, cycles, filters, a keyboard-operable register, and milestone detail panels. |
 | F5 | Pipeline sort/pagination uses stable `id` ordering, preserves list state, distinguishes loading/error/empty states, and exposes permission-scoped archive/restore with live announcements and keyboard-operable rows. |
 | F6 | Focused developer suites, production frontend build, CI, real deployed API, cross-tenant API, and real deployed browser journeys passed; evidence and canonical guides were reconciled. |
+| F7 | Microsoft 365 is being corrected from one deployment-wide Entra directory to a tenant-native SaaS consent model under #536–#544. Platform credentials remain environment-scoped; each Transmuter tenant owns its Directory ID, organizer consent, granted scopes, and encrypted tokens. Production remains excluded. |
 
 Deployed API evidence used 11 deterministic ACME initiatives, 33 milestones,
 eight operational layout widgets, two disjoint pipeline pages, and 25 clean-model

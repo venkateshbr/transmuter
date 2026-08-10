@@ -267,8 +267,10 @@ Configure gate approvers and criteria before initiatives submit. Use Meetings fo
 
 ### 8.1 Microsoft 365 connector architecture
 
-The connector uses one delegated Microsoft organizer account per Transmuter
-tenant. That identity creates and updates Outlook calendar events, generates
+The connector uses one platform-managed multitenant Microsoft Entra application
+per Transmuter environment and one delegated organizer account per Transmuter
+tenant. Each tenant stores its own verified Microsoft Directory ID, consent,
+granted scopes, and encrypted tokens. The organizer identity creates and updates Outlook calendar events, generates
 Teams join links, cancels synchronized events, and retrieves a transcript after
 Microsoft has finished processing it. Meeting users use the shared connection
 but cannot view, replace, or disconnect its credentials.
@@ -283,9 +285,12 @@ An Entra application administrator and the Transmuter environment operator
 complete these steps before a tenant administrator can connect an organizer:
 
 1. In the Microsoft Entra admin center, open **Identity → Applications → App
-   registrations** and create a registration for the intended organizational
-   directory. Record its **Application (client) ID** and **Directory (tenant)
-   ID**.
+   registrations** and create the Transmuter application in the platform-owned
+   directory. Under **Supported account types**, choose **Accounts in any
+   organizational directory**. Personal Microsoft accounts are not supported.
+   Record the **Application (client) ID**. Customer administrators obtain their
+   own **Directory (tenant) ID** from their Entra overview and enter it later in
+   Transmuter Admin.
 2. Under **Authentication**, add a **Web** redirect URI. It must exactly equal:
 
    ```text
@@ -294,9 +299,9 @@ complete these steps before a tenant administrator can connect an organizer:
 
    For development this is
    `https://transmuter-dev.ishirock.tech/api/meeting-integrations/microsoft/oauth/callback`.
-   Production uses its own hostname and must be configured separately. Do not
-   share callback URLs, encryption context, or stored connections across
-   environments.
+   Production uses its own application registration and hostname and must be
+   configured separately. Do not share client credentials, encryption context,
+   callback URLs, or stored connections across environments.
 3. Under **Certificates & secrets**, create a client secret under the
    organization's rotation policy. Copy its value once into the approved secret
    store; never put it in Transmuter documentation, GitHub, screenshots, or a
@@ -324,50 +329,48 @@ and [application consent](https://learn.microsoft.com/en-us/entra/identity-platf
 
 ### 8.3 Configure the Transmuter environment
 
-Set these values in the environment's protected runtime configuration and
-redeploy/restart the API. The values must describe the same Entra registration:
+Set only the platform application credential in the environment's protected
+runtime configuration and redeploy/restart the API:
 
 ```text
 APP_PUBLIC_URL=https://<transmuter-hostname>
-MICROSOFT_GRAPH_TENANT_ID=<directory-tenant-id>
 MICROSOFT_GRAPH_CLIENT_ID=<application-client-id>
 MICROSOFT_GRAPH_CLIENT_SECRET=<secret-store-reference/value>
-MICROSOFT_GRAPH_REDIRECT_URI=https://<transmuter-hostname>/api/meeting-integrations/microsoft/oauth/callback
-MICROSOFT_GRAPH_SCOPES="openid profile offline_access User.Read Calendars.ReadWrite OnlineMeetings.Read OnlineMeetingTranscript.Read.All"
 ENCRYPTION_KEY=<environment-specific secret of at least 32 bytes>
 ```
 
-Transmuter rejects a non-HTTPS public origin, a callback that differs from
-`APP_PUBLIC_URL`, a non-canonical tenant/client ID, missing or additional Graph
-scopes, and a weak encryption key. Development and production should use
-separate app registrations or, at minimum, independently reviewed credentials
-and callback configuration.
+Transmuter derives the callback exactly from `APP_PUBLIC_URL` and owns the seven
+reviewed scopes in code. Those values are not tenant-editable. It rejects a
+non-HTTPS public origin, a non-canonical client ID, a missing client credential,
+and a weak encryption key. Development and production use separate app
+registrations and credentials.
 
 ### 8.4 Connect the tenant organizer
 
 1. Sign in to the tenant as a **Tenant Administrator** or **Transformation
    Office** user with tenant-setup permission.
-2. Open **Admin → Microsoft 365**. Confirm the page says the provider is
-   configured. The **Deployment readiness** panel is the safe operator handoff:
-   it shows the environment/schema, exact callback URI, seven required scopes,
-   current tenant connection state, and next action. It never displays tenant or
-   client IDs, secrets, tokens, OAuth state, or internal fingerprints. A disabled
-   Connect button or **Environment configuration required** means the environment
-   operator must fix the named safe error code and redeploy before consent.
-3. Choose **Connect Microsoft 365**.
-4. Microsoft opens in the same browser. Sign in as the service account or named
+2. Open **Admin → Microsoft 365**. Confirm **Platform application** says
+   **Managed and ready**. The panel safely shows the environment/schema, derived
+   callback, fixed scopes, connection state, and next action; it never displays
+   the client credential, tokens, OAuth state, or encryption fingerprints.
+3. In **Microsoft Entra directory**, enter the customer's canonical **Directory
+   (tenant) ID** and choose **Save directory**. This identifier is tenant-owned
+   routing and allowlist configuration, not proof of Microsoft identity.
+4. Choose **Connect Microsoft 365**.
+5. Microsoft opens in the same browser. Sign in as the service account or named
    organizer approved for transformation-governance meetings. Review the
    organization name, application, and requested permissions before consenting.
-5. After Microsoft redirects to Transmuter, return to **Admin → Microsoft 365**
+6. After Microsoft redirects to Transmuter, return to **Admin → Microsoft 365**
    and confirm the organizer address, **Connected** status, and updated time.
    Tokens are encrypted at rest and are never displayed in the UI.
 
 Worked development example: the panel should show `development / transmuter_dev`,
 the callback
 `https://transmuter-dev.ishirock.tech/api/meeting-integrations/microsoft/oauth/callback`,
-all seven exact scopes, and **Organizer authorization required** before the first
-consent. After consent it changes to **Microsoft 365 is ready**. If the callback,
-client context, or required scopes later change, it shows **Organizer
+all seven exact scopes, and **Tenant directory required** until the Directory ID
+is saved. It then shows **Organizer authorization required**. After consent it
+changes to **Microsoft 365 is ready**. If the callback, client context, directory,
+or required scopes later change, it shows **Organizer
 reconnection required** instead of silently treating the old connection as valid.
 
 ACME example: connect `transformation.office@acme.example` as the central
@@ -406,6 +409,9 @@ necessary.
 - Reconnecting must use the same approved organizer unless the tenant has
   governed an organizer change. Verify existing future events after changing
   identity; Transmuter does not silently transfer Microsoft event ownership.
+- To change the Microsoft directory, disconnect the organizer first, save the
+  new Directory ID, and complete fresh consent. Saving a changed directory
+  cancels and scrubs unfinished authorization attempts.
 - Review the Entra enterprise application's sign-in, consent, and audit logs as
   part of periodic access certification. Rotate client secrets before expiry.
 
@@ -476,7 +482,8 @@ role.
 | Financial total appears wrong | Currency, fiscal year, scenario, category, as-of date, and initiative financial scope |
 | Layout will not publish | User must be Transformation Office or tenant administrator; required widgets must remain visible |
 | Dashboard has no actuals | Benefit/cost actual records, validation status, and selected period |
-| Connect Microsoft 365 is disabled | Read **Deployment readiness** first. Give the environment operator its safe configuration code, exact callback, and scope list; they must verify the protected tenant/client IDs, client secret, and encryption key outside the UI. |
+| Connect Microsoft 365 is disabled | Read **Deployment readiness** first. If the platform application is not ready, give the environment operator its safe configuration code; they verify the protected application credential and encryption key. If the tenant directory is missing, enter it in the tenant-owned form. |
+| Tenant directory required | Copy the **Directory (tenant) ID** from the customer's Microsoft Entra overview into **Admin → Microsoft 365 → Microsoft Entra directory**, then save it. Do not enter a domain name, `common`, or `organizations`. |
 | Microsoft reports “Need admin approval” | Entra administrator must review the declared delegated permissions and the directory's consent policy; do not broaden scopes as a workaround. |
 | Authorization returns `consent invalid` | Confirm the correct Entra tenant and application, organizer identity, complete consent, and unchanged callback URI, then reconnect. |
 | Connector says reconnect required | Use **Admin → Microsoft 365 → Reconnect organizer**; verify consent was not revoked and the environment fingerprint did not change unexpectedly. |

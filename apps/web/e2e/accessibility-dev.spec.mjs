@@ -77,6 +77,8 @@ test('real development dashboards and critical keyboard paths meet the automated
   await openRoute(page, '/admin');
   await page.getByRole('button', { name: 'Open Microsoft 365 admin tab' }).click();
   await expect(page.getByTestId('microsoft-readiness')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel('Directory (tenant) ID')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save Microsoft Entra directory ID' })).toBeVisible();
   await scan(page, '/admin?tab=Microsoft%20365');
 
   await openRoute(page, '/financials/investments-payback');

@@ -27,6 +27,7 @@ from app.core.microsoft_graph import (
     MicrosoftGraphConfigurationError,
     MicrosoftGraphContext,
     build_microsoft_graph_context,
+    canonical_microsoft_directory_id,
     normalize_scope_set,
     validate_microsoft_id_token,
 )
@@ -53,6 +54,7 @@ _BASE64URL_64_PATTERN = re.compile(r"^[A-Za-z0-9_-]{64}$")
 _BASE64URL_43_PATTERN = re.compile(r"^[A-Za-z0-9_-]{43}$")
 _STATE_DIGEST_DOMAIN = b"transmuter:microsoft_graph:oauth-state:v1\0"
 _BINDING_DIGEST_DOMAIN = b"transmuter:microsoft_graph:browser-binding:v1\0"
+_READINESS_PLACEHOLDER_DIRECTORY_ID = "00000000-0000-0000-0000-000000000001"
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,12 +133,25 @@ class MeetingIntegrationService:
 
     def microsoft_readiness(self) -> dict[str, Any]:
         """Return a secret-free deployment and tenant connection readiness view."""
+        tenant_config = self._repo.get_microsoft_tenant_config()
+        tenant_directory_id = str(tenant_config.get("entra_tenant_id")) if tenant_config else None
+        tenant_directory_configured = tenant_directory_id is not None
         configuration_error_code: str | None = None
         try:
-            context = self._context()
+            platform_probe = build_microsoft_graph_context(
+                self._settings,
+                self._deployment_schema,
+                tenant_directory_id or _READINESS_PLACEHOLDER_DIRECTORY_ID,
+            )
+            platform_configured = True
         except MicrosoftGraphConfigurationError as exc:
-            context = None
+            platform_probe = None
+            platform_configured = False
             configuration_error_code = exc.code
+
+        context = platform_probe if tenant_directory_configured else None
+        if platform_configured and not tenant_directory_configured:
+            configuration_error_code = "missing_tenant_directory"
 
         connections = [
             self._effective_connection_status(row, context)
@@ -156,8 +171,10 @@ class MeetingIntegrationService:
             else None
         )
 
-        if context is None:
+        if not platform_configured:
             next_action = "configure_environment"
+        elif not tenant_directory_configured:
+            next_action = "configure_tenant_directory"
         elif connection_status == "connected":
             next_action = "none"
         elif connection_status == "reconnect_required":
@@ -168,6 +185,9 @@ class MeetingIntegrationService:
         return {
             "provider": MICROSOFT_GRAPH_PROVIDER,
             "configured": context is not None,
+            "platform_configured": platform_configured,
+            "tenant_directory_configured": tenant_directory_configured,
+            "tenant_directory_id": tenant_directory_id,
             "environment": context.environment
             if context
             else str(getattr(self._settings, "environment", "")),
@@ -183,6 +203,36 @@ class MeetingIntegrationService:
             "configuration_error_code": configuration_error_code,
             "next_action": next_action,
         }
+
+    def configure_microsoft_tenant(
+        self,
+        actor: CurrentUser,
+        directory_tenant_id: str,
+    ) -> dict[str, Any]:
+        self._assert_actor_matches_tenant(actor)
+        if not has_capability(actor.role, CAP_MANAGE_TENANT_SETUP):
+            raise PermissionError("tenant_setup.manage is required")
+        canonical_directory_id = canonical_microsoft_directory_id(directory_tenant_id)
+        for connection in self._repo.list_connections():
+            if connection.get("provider") != MICROSOFT_GRAPH_PROVIDER:
+                continue
+            existing_directory = str(connection.get("entra_tenant_id") or "")
+            if existing_directory != canonical_directory_id:
+                raise ValueError(
+                    "Disconnect the Microsoft organizer before changing the directory."
+                )
+        try:
+            self._repo.set_microsoft_tenant_config(
+                entra_tenant_id=canonical_directory_id,
+                actor_id=actor.id,
+            )
+        except Exception as exc:
+            if "microsoft_graph_connection_must_be_disconnected" in str(exc):
+                raise ValueError(
+                    "Disconnect the Microsoft organizer before changing the directory."
+                ) from exc
+            raise
+        return self.microsoft_readiness()
 
     def start_oauth(self, actor: CurrentUser) -> OAuthStartResult:
         self._assert_actor_matches_tenant(actor)
@@ -364,7 +414,14 @@ class MeetingIntegrationService:
         return self._repo.disconnect_microsoft_graph_connection(connection_id, actor.id)
 
     def _context(self) -> MicrosoftGraphContext:
-        return build_microsoft_graph_context(self._settings, self._deployment_schema)
+        tenant_config = self._repo.get_microsoft_tenant_config()
+        if not tenant_config:
+            raise MicrosoftGraphConfigurationError("missing_tenant_directory")
+        return build_microsoft_graph_context(
+            self._settings,
+            self._deployment_schema,
+            str(tenant_config.get("entra_tenant_id") or ""),
+        )
 
     def _context_or_none(self) -> MicrosoftGraphContext | None:
         try:
