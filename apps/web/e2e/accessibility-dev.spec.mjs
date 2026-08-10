@@ -47,7 +47,7 @@ test('real development dashboards and critical keyboard paths meet the automated
   await page.waitForURL(url => url.pathname === '/dashboard', { timeout: 30_000 });
   await settle(page);
 
-  await expect(page.getByTestId('dashboard-total-initiatives')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Operational Dashboard.' })).toBeVisible();
   await page.getByRole('button', { name: 'Customize dashboard layout' }).focus();
   await page.keyboard.press('Enter');
   const resize = page.getByRole('button', { name: /^Resize / }).first();
