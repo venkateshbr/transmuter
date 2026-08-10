@@ -482,8 +482,8 @@ sent only through the governed workflow.
 
 | Trace | Implementation |
 |---|---|
-| UI | Admin Microsoft 365 tab and meeting/session scheduling controls |
-| API | integration status; OAuth start/callback/disconnect; meeting/session external-event creation; transcript sync |
+| UI | Admin Microsoft 365 tab with secret-free deployment readiness, tenant connection/consent state and next action; meeting/session scheduling controls |
+| API | integration status; `GET /meeting-integrations/microsoft/readiness`; OAuth start/callback/disconnect; meeting/session external-event creation; transcript sync |
 | Logic | `MeetingIntegrationService`, `MeetingIntegrationRepository`, `MicrosoftGraphMeetingProvider`; PKCE/state/browser binding, deployment fingerprint, encrypted tokens, generation checks, Graph scope validation |
 | Data | `integration_connections`, `integration_oauth_states`, `meeting_external_events` |
 | External | Microsoft Entra OAuth and Graph calendar/online meeting/transcript APIs |
@@ -506,8 +506,8 @@ business record is not changed until the same authorized user confirms it.
 Audit, confidence, latency, review, and correction evidence uses
 `agent_audit_log`, `agent_metrics`, and `agent_corrections`.
 
-At this review, the `ai_copilot_actions` migration exists in source but that
-table is absent from both deployed application schemas. The service treats a
+The `ai_copilot_actions` migration is now applied to development and remains
+intentionally absent from production pending an explicit promotion. The service treats a
 missing ledger as an optional-schema failure and does not let it block ordinary
 portfolio use, but durable AI write drafts require that migration to be applied.
 

@@ -108,6 +108,13 @@ Links to detailed investment/payback analysis. It compares investment timing wit
 
 Simplified ACC-101 example: $300,000 one-time investment and $140,000 monthly net benefit after go-live crosses payback during the third realized month. The real view uses configured periods and all applicable costs/benefits.
 
+The drill-through always identifies its governed source, scenario, value year,
+reporting currency, and load time. Loading, request failure, and a successful
+zero-row result are deliberately different states: retry an error; do not report
+the fallback zeros that older screens could imply. A successful empty result
+means the selected governed metric population genuinely has no investment or
+run-rate rows.
+
 ### 4.4 Value waterline — required, wide
 
 Shows locked target context and links to target-lock operations. Above-waterline value is bankable/implemented according to configured stage rules; below-waterline value is pipeline. A lock is a governed snapshot, not a live forecast.

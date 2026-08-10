@@ -62,8 +62,28 @@ interface PaybackResponse {
               <option value="actual">Actual</option>
             </select>
           </label>
-          <button type="button" class="btn-secondary px-4 py-2 text-[10px]" (click)="load()" aria-label="Refresh investments and payback">Refresh</button>
+          <button type="button" class="btn-secondary px-4 py-2 text-[10px]" (click)="load()" [disabled]="loading()" aria-label="Refresh investments and payback">{{ loading() ? 'Loading...' : 'Refresh' }}</button>
         </div>
+      </section>
+
+      <div class="sr-only" aria-live="polite">{{ loading() ? 'Loading investments and payback data' : loadError() || (response() ? 'Investments and payback data loaded' : '') }}</div>
+
+      @if (loading()) {
+        <section data-testid="payback-loading" class="border border-[var(--t-border)] bg-[var(--t-surface)] p-8" aria-busy="true">
+          <p class="text-sm font-bold text-[var(--t-text-secondary)]">Loading governed portfolio values…</p>
+        </section>
+      } @else if (loadError()) {
+        <section data-testid="payback-error" role="alert" class="border border-red-500/30 bg-red-500/10 p-6">
+          <h2 class="text-sm font-black uppercase tracking-widest text-red-500">Payback data unavailable</h2>
+          <p class="mt-2 text-sm text-[var(--t-text-secondary)]">{{ loadError() }}</p>
+          <button type="button" class="btn-secondary mt-4 px-4 py-2 text-[10px]" (click)="load()" aria-label="Retry investments and payback request">Retry</button>
+        </section>
+      } @else if (response()) {
+      <section data-testid="payback-context" class="grid gap-3 border border-[var(--t-border)] bg-[var(--t-surface-raised)] p-4 text-xs md:grid-cols-4">
+        <div><span class="block text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Source</span><span class="mt-1 block font-bold text-[var(--t-text-primary)]">Governed financial metric values</span></div>
+        <div><span class="block text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Scenario</span><span class="mt-1 block font-bold text-[var(--t-text-primary)]">{{ scenarioLabel() }}</span></div>
+        <div><span class="block text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Value year / currency</span><span class="mt-1 block font-bold text-[var(--t-text-primary)]">{{ response()?.value_year || 'Latest available' }} / {{ reportingCurrency() }}</span></div>
+        <div><span class="block text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Loaded</span><span class="mt-1 block font-bold text-[var(--t-text-primary)]">{{ loadedAt() | date:'medium' }}</span></div>
       </section>
 
       <section class="grid gap-4 md:grid-cols-5">
@@ -133,6 +153,7 @@ interface PaybackResponse {
           </table>
         </div>
       </section>
+      }
     </div>
   `,
 })
@@ -142,6 +163,9 @@ export class InvestmentsPaybackComponent implements OnInit {
   response = signal<PaybackResponse | null>(null);
   valueYear = signal<number | null>(null);
   scenario = signal('plan_base');
+  loading = signal(false);
+  loadError = signal<string | null>(null);
+  loadedAt = signal<Date | null>(null);
 
   ngOnInit(): void {
     this.reportingContext.ensureLoaded();
@@ -176,12 +200,27 @@ export class InvestmentsPaybackComponent implements OnInit {
   }
 
   load(): void {
+    this.loading.set(true);
+    this.loadError.set(null);
     const params: Record<string, string | number> = { scenario: this.scenario() };
     if (this.valueYear()) params['value_year'] = this.valueYear() as number;
     this.api.get<PaybackResponse>('/portfolio/investments-payback', params).subscribe({
-      next: response => this.response.set(response),
-      error: () => this.response.set(null),
+      next: response => {
+        this.response.set(response);
+        this.loadedAt.set(new Date());
+        this.loading.set(false);
+      },
+      error: error => {
+        this.response.set(null);
+        this.loadedAt.set(null);
+        this.loadError.set(error?.error?.detail || 'The governed financial values could not be loaded. No zero or empty result has been inferred.');
+        this.loading.set(false);
+      },
     });
+  }
+
+  reportingCurrency(): string {
+    return this.reportingContext.currency() || 'Loading';
   }
 
   scenarioLabel(): string {

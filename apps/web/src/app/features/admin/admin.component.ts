@@ -9,6 +9,20 @@ import { FinancialConfigurationComponent } from './financial-configuration/finan
 const DEFAULT_ROLE_IDS = OPERATING_MODEL_ROLES.map(role => role.id);
 const DEFAULT_REBASELINE_ROLES = ['transformation_office', 'finance_lead', 'pmo_lead'];
 
+interface MicrosoftReadiness {
+  configured: boolean;
+  environment: string;
+  deployment_schema: string;
+  expected_redirect_uri: string | null;
+  required_scopes: string[];
+  connection_status: string;
+  connected: boolean;
+  consent_required: boolean;
+  reconnect_reason: string | null;
+  configuration_error_code: string | null;
+  next_action: string;
+}
+
 @Component({
   selector: 'app-admin',
   standalone: true,
@@ -236,9 +250,55 @@ const DEFAULT_REBASELINE_ROLES = ['transformation_office', 'finance_lead', 'pmo_
                     </div>
                   }
                   @if (microsoftIntegrationError()) {
-                    <div class="border border-red-500/30 bg-red-500/10 p-4 text-sm font-bold text-red-500">
+                    <div role="alert" class="border border-red-500/30 bg-red-500/10 p-4 text-sm font-bold text-red-500">
                       {{ microsoftIntegrationError() }}
                     </div>
+                  }
+
+                  @if (microsoftReadiness(); as readiness) {
+                    <section data-testid="microsoft-readiness" class="border border-[var(--t-border)] bg-[var(--t-surface)] p-5" aria-labelledby="microsoft-readiness-title">
+                      <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                          <p class="text-[10px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Deployment readiness</p>
+                          <h4 id="microsoft-readiness-title" class="mt-1 text-lg font-black text-[var(--t-text-primary)]">
+                            {{ microsoftReadinessHeadline(readiness) }}
+                          </h4>
+                          <p class="mt-2 text-sm leading-6 text-[var(--t-text-secondary)]">{{ microsoftNextAction(readiness) }}</p>
+                        </div>
+                        <span class="border px-3 py-2 text-[10px] font-black uppercase tracking-widest"
+                          [class.border-emerald-500]="readiness.connected"
+                          [class.text-emerald-500]="readiness.connected"
+                          [class.border-amber-500]="!readiness.connected"
+                          [class.text-amber-500]="!readiness.connected">
+                          {{ microsoftStatusLabel(readiness.connection_status) }}
+                        </span>
+                      </div>
+                      <dl class="mt-5 grid gap-4 border-t border-[var(--t-border)] pt-5 md:grid-cols-2">
+                        <div>
+                          <dt class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Environment / schema</dt>
+                          <dd class="mt-1 break-all text-xs font-bold text-[var(--t-text-primary)]">{{ readiness.environment }} / {{ readiness.deployment_schema }}</dd>
+                        </div>
+                        <div>
+                          <dt class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Configuration</dt>
+                          <dd class="mt-1 text-xs font-bold text-[var(--t-text-primary)]">{{ readiness.configured ? 'Valid' : 'Action required' }}</dd>
+                          @if (readiness.configuration_error_code) {
+                            <dd class="mt-1 text-[10px] text-[var(--t-text-secondary)]">Code: {{ microsoftStatusLabel(readiness.configuration_error_code) }}</dd>
+                          }
+                        </div>
+                        <div class="md:col-span-2">
+                          <dt class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Exact redirect URI</dt>
+                          <dd class="mt-1 break-all font-mono text-xs text-[var(--t-text-primary)]">{{ readiness.expected_redirect_uri || 'Unavailable until APP_PUBLIC_URL is valid' }}</dd>
+                        </div>
+                        <div class="md:col-span-2">
+                          <dt class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Required delegated scopes</dt>
+                          <dd class="mt-2 flex flex-wrap gap-2">
+                            @for (scope of readiness.required_scopes; track scope) {
+                              <code class="border border-[var(--t-border)] bg-[var(--t-surface-raised)] px-2 py-1 text-[10px] text-[var(--t-text-primary)]">{{ scope }}</code>
+                            }
+                          </dd>
+                        </div>
+                      </dl>
+                    </section>
                   }
 
                   @if (microsoftConnection(); as connection) {
@@ -1083,6 +1143,7 @@ export class AdminComponent implements OnInit {
   setupStatus = signal<any>({ checks: [], completed: 0, total: 0 });
   billingError = signal<string | null>(null);
   meetingIntegrations = signal<any>({ items: [], providers: [] });
+  microsoftReadiness = signal<MicrosoftReadiness | null>(null);
   microsoftIntegrationLoading = signal(false);
   microsoftIntegrationMutating = signal(false);
   microsoftIntegrationMessage = signal<string | null>(null);
@@ -1256,6 +1317,13 @@ export class AdminComponent implements OnInit {
   loadMeetingIntegrations() {
     this.microsoftIntegrationLoading.set(true);
     this.microsoftIntegrationError.set(null);
+    this.microsoftReadiness.set(null);
+    this.api.get<MicrosoftReadiness>('/meeting-integrations/microsoft/readiness').subscribe({
+      next: readiness => this.microsoftReadiness.set(readiness),
+      error: err => {
+        this.microsoftIntegrationError.set(err.error?.detail || 'Could not load Microsoft 365 deployment readiness.');
+      },
+    });
     this.api.get<any>('/meeting-integrations').subscribe({
       next: res => {
         this.meetingIntegrations.set(res || { items: [], providers: [] });
@@ -1276,12 +1344,33 @@ export class AdminComponent implements OnInit {
   }
 
   microsoftProviderConfigured(): boolean {
+    if (this.microsoftReadiness()) return this.microsoftReadiness()?.configured === true;
     return (this.meetingIntegrations()?.providers || [])
       .some((item: any) => item.provider === 'microsoft_graph' && item.configured === true);
   }
 
   microsoftStatusLabel(status: string): string {
     return String(status || 'not configured').replace(/_/g, ' ');
+  }
+
+  microsoftReadinessHeadline(readiness: MicrosoftReadiness): string {
+    if (!readiness.configured) return 'Environment configuration required';
+    if (readiness.connected) return 'Microsoft 365 is ready';
+    if (readiness.connection_status === 'reconnect_required') return 'Organizer reconnection required';
+    return 'Organizer authorization required';
+  }
+
+  microsoftNextAction(readiness: MicrosoftReadiness): string {
+    if (readiness.next_action === 'configure_environment') {
+      return 'Ask the development environment operator to correct the connector configuration, then refresh this page.';
+    }
+    if (readiness.next_action === 'reconnect_organizer') {
+      return `Reconnect the tenant organizer${readiness.reconnect_reason ? ` (${this.microsoftStatusLabel(readiness.reconnect_reason)})` : ''}.`;
+    }
+    if (readiness.next_action === 'authorize_organizer') {
+      return 'Connect a tenant organizer and approve the exact delegated scopes shown below.';
+    }
+    return 'No action is required. The deployment configuration and tenant organizer consent are current.';
   }
 
   connectMicrosoft() {

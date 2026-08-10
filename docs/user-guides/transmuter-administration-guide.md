@@ -348,8 +348,12 @@ and callback configuration.
 1. Sign in to the tenant as a **Tenant Administrator** or **Transformation
    Office** user with tenant-setup permission.
 2. Open **Admin → Microsoft 365**. Confirm the page says the provider is
-   configured; a disabled Connect button means the environment configuration is
-   incomplete.
+   configured. The **Deployment readiness** panel is the safe operator handoff:
+   it shows the environment/schema, exact callback URI, seven required scopes,
+   current tenant connection state, and next action. It never displays tenant or
+   client IDs, secrets, tokens, OAuth state, or internal fingerprints. A disabled
+   Connect button or **Environment configuration required** means the environment
+   operator must fix the named safe error code and redeploy before consent.
 3. Choose **Connect Microsoft 365**.
 4. Microsoft opens in the same browser. Sign in as the service account or named
    organizer approved for transformation-governance meetings. Review the
@@ -357,6 +361,14 @@ and callback configuration.
 5. After Microsoft redirects to Transmuter, return to **Admin → Microsoft 365**
    and confirm the organizer address, **Connected** status, and updated time.
    Tokens are encrypted at rest and are never displayed in the UI.
+
+Worked development example: the panel should show `development / transmuter_dev`,
+the callback
+`https://transmuter-dev.ishirock.tech/api/meeting-integrations/microsoft/oauth/callback`,
+all seven exact scopes, and **Organizer authorization required** before the first
+consent. After consent it changes to **Microsoft 365 is ready**. If the callback,
+client context, or required scopes later change, it shows **Organizer
+reconnection required** instead of silently treating the old connection as valid.
 
 ACME example: connect `transformation.office@acme.example` as the central
 organizer. Do not connect Maya Chen's personal account merely because she owns
@@ -464,7 +476,7 @@ role.
 | Financial total appears wrong | Currency, fiscal year, scenario, category, as-of date, and initiative financial scope |
 | Layout will not publish | User must be Transformation Office or tenant administrator; required widgets must remain visible |
 | Dashboard has no actuals | Benefit/cost actual records, validation status, and selected period |
-| Connect Microsoft 365 is disabled | Environment operator must verify the seven exact scopes, HTTPS public URL, callback URI, tenant/client IDs, client secret, and encryption key. |
+| Connect Microsoft 365 is disabled | Read **Deployment readiness** first. Give the environment operator its safe configuration code, exact callback, and scope list; they must verify the protected tenant/client IDs, client secret, and encryption key outside the UI. |
 | Microsoft reports “Need admin approval” | Entra administrator must review the declared delegated permissions and the directory's consent policy; do not broaden scopes as a workaround. |
 | Authorization returns `consent invalid` | Confirm the correct Entra tenant and application, organizer identity, complete consent, and unchanged callback URI, then reconnect. |
 | Connector says reconnect required | Use **Admin → Microsoft 365 → Reconnect organizer**; verify consent was not revoked and the environment fingerprint did not change unexpectedly. |

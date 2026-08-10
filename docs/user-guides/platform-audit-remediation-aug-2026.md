@@ -1,11 +1,11 @@
 # Platform Audit and Remediation Plan — August 2026
 
-**Assessed:** 9 August 2026, 13:50 SGT  
+**Assessed:** 9 August 2026, 13:50 SGT; reconciled 10 August 2026
 **Assessment scope:** functional subset derived from the complete source, schema, UI, API, test, and documentation review  
 **Active remediation scope:** functional correctness and user-facing consistency that can be implemented, migrated, and accepted in development  
 **Status:** implemented and accepted in development on `feat/516-functional-remediation`; production remains excluded
 
-**Delivery tracking:** parent #516; Netra #520; Vastu #518; Chitra #517; Karya #519; Rupa #523; Prahari #522; Aksha #524; Sthira #521  
+**Delivery tracking:** completed parent #516 and PR #525; residual hardening parent #526 with Netra #527, Vastu #528, Chitra #529, Karya #530, Rupa #531, Prahari #532, Aksha #533, and Sthira #534
 **Guardrail:** production, capacity/resource planning, product expansion, and broad infrastructure modernization are outside this active plan
 
 ## 1. Executive assessment
@@ -213,7 +213,7 @@ section 8; all other findings are deferred without being dismissed.
 | QA-02 | P1 | CI excludes `tests/acceptance`; without Supabase secrets it runs only three local backend tests without the normal coverage threshold. | Protected releases must require real integration/acceptance and fail explicitly when the environment is unavailable, not silently reduce assurance. |
 | QA-04 | P1 | Twelve frontend specs cover 54 feature components; no broad accessibility/visual suite was found. | Prioritize behavior coverage for auth, layouts, roadmap, financial config/deletion, meetings, tenant deletion, navigation permissions, guides, a11y, and representative viewports. |
 | QA-05 | P1 | Guide acceptance previously depended on stale shared credentials and needed an ad hoc token workaround. | Replace credential files with deterministic disposable identities and test-only governed token provisioning. |
-| QA-06 | P2 | Agent eval CI skips meaningful evaluation when no datasets exist. | Commit privacy-safe grounded fixtures/rubrics for minutes, summaries, nudges and proposed actions; gate grounding, privacy, correction rate, refusal and latency. |
+| QA-06 | Resolved in development | The original audit found no meaningful committed eval datasets. | Four privacy-safe deterministic eval datasets now cover grounded minutes, summaries, nudges/proposed actions, privacy/refusal/correction behavior, and CI executes them. |
 
 ### 5.5 Existing incomplete functional promise
 
@@ -610,23 +610,27 @@ documentation impact, and security-review trigger.
 
 ## 12. Do now, next, later, and not yet
 
-### Do now
+### Completed functional packages
 
-- Execute F0 against the current deployed development build.
-- Consolidate #446 into #514 and implement F1 in development.
-- Start #499 requirements/architecture for F2 using one seeded financial truth
-  set.
-- Reconcile stale dashboard, roadmap, operations, metrics, guide, and deletion
-  issues only after F0 evidence.
+- F0–F6 were implemented, accepted in development, and merged through PR #525.
+- AI ledger/HITL, financial authority/semantic roles, operational versus
+  dashboard responsibility, keyboard-capable dashboard/Roadmap interactions,
+  pipeline controls, deterministic five-tenant acceptance, guides, and stale
+  issue reconciliation are complete.
+- The original dashboard, roadmap, operations, metrics, guide, tenant-deletion,
+  and remediation issues have been reconciled against implementation evidence.
 
-### Do next
+### Residual hardening now
 
-- Complete F2 financial authority and exact reconciliation.
-- Implement F3 responsibility, drill-through, role, and state consistency.
-- Implement F4 accessible dashboard and roadmap interactions.
-- Complete F5 pipeline scale and archive controls.
-- Assemble F6 acceptance and guide updates after every package is deployed to
-  development.
+- Publish a secret-free Microsoft 365 readiness contract and operator panel;
+  live Entra registration and organizer consent remain external environment
+  actions, and production consent remains excluded.
+- Make Investments & Payback distinguish loading, API failure, successful empty,
+  and populated states while showing source/scenario/year/currency/load time.
+- Add a protected, credential-required real development accessibility workflow
+  covering representative dashboards, Roadmap, pipeline, payback, Microsoft
+  readiness, and keyboard interactions. Automated axe evidence supplements,
+  but does not replace, manual keyboard/screen-reader/zoom review.
 
 ### Deferred from this plan
 

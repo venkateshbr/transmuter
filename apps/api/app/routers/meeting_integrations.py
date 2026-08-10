@@ -50,6 +50,21 @@ class OAuthStartResponse(BaseModel):
     detail: str | None = None
 
 
+class MicrosoftReadinessResponse(BaseModel):
+    provider: str
+    configured: bool
+    environment: str
+    deployment_schema: str
+    expected_redirect_uri: str | None
+    required_scopes: list[str]
+    connection_status: str
+    connected: bool
+    consent_required: bool
+    reconnect_reason: str | None
+    configuration_error_code: str | None
+    next_action: str
+
+
 @router.get("")
 async def list_meeting_integrations(
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -75,6 +90,16 @@ async def start_microsoft_oauth(
         configured=result.configured,
         detail=result.detail,
     )
+
+
+@router.get("/microsoft/readiness", response_model=MicrosoftReadinessResponse)
+async def microsoft_readiness(
+    current_user: Annotated[CurrentUser, Depends(get_current_user)],
+    client: Annotated[Client, Depends(get_supabase_request_client)],
+) -> MicrosoftReadinessResponse:
+    assert_can_manage_tenant_setup(current_user)
+    readiness = MeetingIntegrationService(client, current_user.tenant_id).microsoft_readiness()
+    return MicrosoftReadinessResponse.model_validate(readiness)
 
 
 @router.post("/microsoft/oauth/callback")
