@@ -38,7 +38,7 @@ Deployment note:
 
 ### 2026-08-10 - Tenant-native Microsoft 365 Consent
 
-Status: implementation and development acceptance in progress; production excluded
+Status: deployed and accepted in development; production excluded
 
 GitHub tracking:
 
@@ -59,6 +59,52 @@ Scope:
 - Apply `supabase/migrations/20260810000001_tenant_native_microsoft_graph.sql`
   only to `transmuter_dev` during this release. Production requires a separate
   explicit founder instruction.
+
+Development deployment:
+
+- Functional head `f2ce537` is running as uniquely tagged API/web images
+  `transmuter-api:hostinger-dev-f2ce537` and
+  `transmuter-web:hostinger-dev-f2ce537`; both containers and public
+  `/health`/`/api/health` checks passed.
+- Hostinger action `108598339` completed but retained stale source-built images.
+  The documented VPS-local fallback rebuilt the exact pushed source while
+  preserving `/docker/transmuter-dev/.env`, database/volumes, and the existing
+  Hermes container.
+- Schema job `transmuter-schema-dev-20260810101223` applied
+  `supabase/migrations/20260810000001_tenant_native_microsoft_graph.sql` to
+  `transmuter_dev`. The schema payload transport now uses gzip plus base64 so a
+  migration cannot exceed Hostinger's 8192-byte environment-value limit; the
+  remote job verifies the decompressed SHA-256 before applying SQL.
+
+Development acceptance:
+
+- Public dev validation and source SHA-256 checks passed for the API service,
+  Admin UI, consolidated administration guide, and schema-apply helper.
+- PostgreSQL catalog inspection confirmed RLS on
+  `microsoft_graph_tenant_configs`, tenant-scoped selection, no direct
+  `authenticated` table grant, and a security-definer mutation function with a
+  pinned `pg_catalog, transmuter_dev` search path executable only by
+  `service_role`.
+- Real browser/API acceptance in
+  `apps/web/e2e/microsoft-tenant-configuration-dev.spec.mjs` passed: canonical
+  Directory ID validation, tenant-admin save/read, PMO denial, second-tenant
+  isolation, secret-free readiness, tenant-specific OAuth authority, PKCE,
+  `form_post`, exact seven delegated scopes, Admin rendering, and zero automated
+  WCAG violations or HTTP 5xx.
+- The configuration table contains one canonical tenant-owned development row;
+  the configuration mutation produced matching audited create/update events.
+  No Microsoft organizer consent or Graph call was performed, so live organizer
+  consent/invite/transcript acceptance remains external follow-up.
+- Angular `46/46` tests, production build, TypeScript, Prettier, focused backend
+  Microsoft integration tests, Ruff, mypy, migration drift/spec validation, and
+  all GitHub PR checks passed. The broad backend suite still has known
+  credential/rate-limit-dependent failures outside this feature and is not used
+  as evidence of a fully green offline suite.
+
+Production status:
+
+- Not deployed and not migrated. Promotion remains prohibited until the founder
+  gives an explicit production instruction.
 
 ### 2026-08-10 - Residual Functional and Accessibility Hardening
 

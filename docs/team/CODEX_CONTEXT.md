@@ -10,8 +10,8 @@ replace them.
 
 - First release snapshot is committed as `3ab8dcb` and tagged `v0.1.0`.
 - Dashboard value matrix work is committed after the release tag as `9015e86`.
-- Latest release tag is `v1.3.0` at commit `66232af`. It is the clean baseline
-  created before functional remediation issue `#516` and PR `#525`.
+- Latest release tag is `v1.4.0` at commit `32a123a`. It is the clean baseline
+  created before tenant-native Microsoft consent issue `#536` and PR `#545`.
 - Pre-dashboard-reorganization baseline is tagged and published as `v1.2.0` at
   commit `37f09dac88262478ec20217ee60a7abc052e0c38`. Dashboard improvements are
   developed on `feat/462-dashboard-improvements` under umbrella issue `#462`.
@@ -24,9 +24,9 @@ replace them.
   and web image `transmuter-web:hostinger`.
 - Hostinger dev Docker project uses API image `transmuter-api:hostinger-dev`
   and web image `transmuter-web:hostinger-dev`.
-- Current accepted application head is `cdca2da` in development and
+- Current accepted application head is `f2ce537` in development and
   `4860a8a` in production. Development is the only environment authorized for
-  issue `#526`; production must remain unchanged until the founder explicitly
+  issue `#536`; production must remain unchanged until the founder explicitly
   requests promotion. Dev includes the Dashboard/Operations reorganization, the
   dependency-aware Roadmap Explorer Gantt, the three-discipline operating
   navigation, dependency-aware financial metric deletion, and the tenant-owned
@@ -43,6 +43,16 @@ replace them.
   sequential strategic-parameter persistence fix from issue `#422`, plus the
   earlier Microsoft Graph isolation controls. Production promotion completed
   on `2026-07-16` after the two required migrations were applied offline.
+- Tenant-native Microsoft 365 consent is deployed and accepted in development
+  under issue `#536` / PR `#545`. The multitenant SaaS application ID and secret
+  remain protected environment configuration; each Transmuter tenant now owns
+  its canonical Entra Directory ID in RLS-controlled storage and authorizes its
+  own organizer. The callback derives from `APP_PUBLIC_URL` and the exact seven
+  delegated scopes are code-owned. Real dev acceptance passed canonical-ID
+  validation, tenant-admin configuration, PMO denial, second-tenant isolation,
+  PKCE/form-post tenant authority, Admin UI, and WCAG checks. Migration
+  `20260810000001_tenant_native_microsoft_graph.sql` is applied only to
+  `transmuter_dev`; production is unchanged.
 - Functional remediation is deployed to development under PR `#525`. The
   `ai_copilot_actions` migration is applied only to `transmuter_dev`; the API
   now supports tenant-scoped cancellation and atomic, exactly-once confirmation.
