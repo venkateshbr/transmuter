@@ -142,7 +142,7 @@ interface PaybackResponse {
                   <td class="px-4 py-3 text-right">{{ formatMoney(row.recurring_costs) }}</td>
                   <td class="px-4 py-3 text-right">{{ formatMoney(row.one_off_investment) }}</td>
                   <td class="px-4 py-3 text-right font-black text-[var(--t-text-primary)]">{{ formatMoney(row.net_run_rate_value) }}</td>
-                  <td class="px-4 py-3 text-right font-black" [ngClass]="row.payback_status === 'not_reached' ? 'text-red-500' : 'text-[var(--t-accent)]'">{{ row.payback_label }}</td>
+                  <td class="px-4 py-3 text-right font-black" [ngClass]="row.payback_status === 'not_reached' ? 'text-red-700 dark:text-red-300' : 'text-[var(--t-accent)]'">{{ row.payback_label }}</td>
                 </tr>
               } @empty {
                 <tr>

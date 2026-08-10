@@ -74,14 +74,14 @@ test('real development dashboards and critical keyboard paths meet the automated
   await expect(pipelineRow).toHaveAttribute('aria-expanded', 'true');
   await scan(page, '/initiatives/pipeline');
 
-  await openRoute(page, '/financials/investments-payback');
-  await expect(page.getByTestId('payback-context')).toBeVisible({ timeout: 30_000 });
-  await scan(page, '/financials/investments-payback');
-
   await openRoute(page, '/admin');
   await page.getByRole('button', { name: 'Open Microsoft 365 admin tab' }).click();
   await expect(page.getByTestId('microsoft-readiness')).toBeVisible({ timeout: 30_000 });
   await scan(page, '/admin?tab=Microsoft%20365');
+
+  await openRoute(page, '/financials/investments-payback');
+  await expect(page.getByTestId('payback-context')).toBeVisible({ timeout: 30_000 });
+  await scan(page, '/financials/investments-payback');
 
   expect(pageErrors, 'Uncaught browser errors').toEqual([]);
   expect(serverErrors, 'Server errors').toEqual([]);

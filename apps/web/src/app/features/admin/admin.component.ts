@@ -266,10 +266,12 @@ interface MicrosoftReadiness {
                           <p class="mt-2 text-sm leading-6 text-[var(--t-text-secondary)]">{{ microsoftNextAction(readiness) }}</p>
                         </div>
                         <span class="border px-3 py-2 text-[10px] font-black uppercase tracking-widest"
-                          [class.border-emerald-500]="readiness.connected"
-                          [class.text-emerald-500]="readiness.connected"
-                          [class.border-amber-500]="!readiness.connected"
-                          [class.text-amber-500]="!readiness.connected">
+                          [class.border-emerald-700]="readiness.connected"
+                          [class.text-emerald-700]="readiness.connected"
+                          [class.dark:text-emerald-300]="readiness.connected"
+                          [class.border-amber-700]="!readiness.connected"
+                          [class.text-amber-700]="!readiness.connected"
+                          [class.dark:text-amber-300]="!readiness.connected">
                           {{ microsoftStatusLabel(readiness.connection_status) }}
                         </span>
                       </div>
@@ -313,10 +315,12 @@ interface MicrosoftReadiness {
                         </div>
                         <span
                           class="border px-3 py-2 text-[10px] font-black uppercase tracking-widest"
-                          [class.border-emerald-500]="connection.effective_status === 'connected'"
-                          [class.text-emerald-500]="connection.effective_status === 'connected'"
-                          [class.border-amber-500]="connection.effective_status !== 'connected'"
-                          [class.text-amber-500]="connection.effective_status !== 'connected'">
+                          [class.border-emerald-700]="connection.effective_status === 'connected'"
+                          [class.text-emerald-700]="connection.effective_status === 'connected'"
+                          [class.dark:text-emerald-300]="connection.effective_status === 'connected'"
+                          [class.border-amber-700]="connection.effective_status !== 'connected'"
+                          [class.text-amber-700]="connection.effective_status !== 'connected'"
+                          [class.dark:text-amber-300]="connection.effective_status !== 'connected'">
                           {{ microsoftStatusLabel(connection.effective_status || connection.sync_status) }}
                         </span>
                       </div>
