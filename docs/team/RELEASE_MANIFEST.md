@@ -36,6 +36,63 @@ Deployment note:
 
 ## Current Release Entries
 
+### 2026-08-10 - Residual Functional and Accessibility Hardening
+
+Status: deployed to development; API, security, keyboard, accessibility, and
+browser acceptance complete; production excluded pending explicit founder
+instruction
+
+GitHub tracking:
+
+- Parent `#526`; requirements `#527`; architecture `#528`; design `#529`;
+  backend `#530`; frontend `#531`; Prahari `#532`; Aksha `#533`; Sthira `#534`.
+- PR `#535` from `feat/526-residual-functional-hardening`.
+- Functional and accepted development head before this release-record update:
+  `cdca2da` (`aa30b30` backend/readiness, followed by accessibility corrections).
+
+Delivered scope:
+
+- Added tenant-admin-only `GET /meeting-integrations/microsoft/readiness` and an
+  Admin readiness panel showing only safe environment/schema, exact callback,
+  seven required scopes, connection state, safe error/reconnect reason, and next
+  action. It exposes no client/tenant IDs, secrets, tokens, OAuth state, PII, or
+  internal fingerprints.
+- Investments & Payback now separates loading, API failure/retry, successful
+  empty, and populated states and shows governed source, scenario, value year,
+  reporting currency, and load time.
+- Added official axe/Playwright WCAG automation and keyboard journeys for the
+  Operational Dashboard layout, Roadmap milestones, initiative pipeline,
+  payback, and Microsoft readiness. Corrected global secondary contrast,
+  dashboard/admin/payback status contrast, and pipeline nested-interactive and
+  priority contrast defects found by the real scan.
+- Added a protected manual `development-acceptance` workflow that fails closed
+  when exact-commit or real credentials are absent. Automated checks supplement
+  manual screen-reader, zoom/reflow, and usability review.
+
+Validation:
+
+- Focused Microsoft integration suite passed `62/62`; Ruff, format, and mypy
+  passed. Real API verified 7 exact scopes, 11 governed payback rows, and
+  tenant viewer denial (`403`).
+- Angular production build, TypeScript, `46/46` frontend tests, schema-spec, and
+  migration-drift checks passed. The representative real Playwright WCAG and
+  keyboard suite passed with zero violations, page exceptions, or HTTP 5xx.
+- A broad local backend run reached 629 passes but cannot be considered complete
+  because credential-dependent Supabase tests were unavailable and shared-test
+  login attempts rate-limited; real development checks above are the acceptance
+  authority for the touched journeys.
+
+Development deployment:
+
+- Hostinger action `108592691` accepted the pushed source but retained the old
+  `c2f54e9` images. The documented VPS-local fallback staged the pushed branch,
+  preserved `/docker/transmuter-dev/.env`, volumes, Hermes, and the external
+  `transmuter_dev` schema, then rebuilt uniquely tagged API/web images.
+- No SQL migration or tenant data mutation was required. Public development
+  health and exact source hashes passed. Microsoft is correctly reported as
+  disconnected until the external Entra registration/consent is completed.
+- Production code, schema, credentials, and consent were not touched.
+
 ### 2026-08-09 - Functional Platform Remediation
 
 Status: deployed to development; source, schema, security, API, browser, and CI

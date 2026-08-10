@@ -1,0 +1,62 @@
+name: Real development acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      deployed_commit:
+        description: Exact commit currently deployed to development
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-development-acceptance
+  cancel-in-progress: false
+
+jobs:
+  real-development-acceptance:
+    name: Real API, browser, keyboard, and accessibility acceptance
+    runs-on: ubuntu-latest
+    environment: development-acceptance
+    defaults:
+      run:
+        working-directory: apps/web
+    env:
+      TRANSMUTER_UI_BASE_URL: https://transmuter-dev.ishirock.tech
+      TRANSMUTER_API_BASE_URL: https://transmuter-dev.ishirock.tech/api
+      TRANSMUTER_E2E_EMAIL: ${{ secrets.TRANSMUTER_E2E_EMAIL }}
+      TRANSMUTER_E2E_PASSWORD: ${{ secrets.TRANSMUTER_E2E_PASSWORD }}
+      TRANSMUTER_DEPLOYED_COMMIT: ${{ inputs.deployed_commit }}
+    steps:
+      - name: Check out exact deployed commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.deployed_commit }}
+
+      - name: Validate protected acceptance contract
+        run: |
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "$TRANSMUTER_DEPLOYED_COMMIT")"
+          test -n "$TRANSMUTER_E2E_EMAIL"
+          test -n "$TRANSMUTER_E2E_PASSWORD"
+          test "$TRANSMUTER_UI_BASE_URL" = "https://transmuter-dev.ishirock.tech"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies and Chromium
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Verify public development API
+        run: |
+          node -e "fetch(process.env.TRANSMUTER_API_BASE_URL + '/health').then(r => { if (!r.ok) throw new Error('Development API health failed: ' + r.status); })"
+
+      - name: Run real authenticated accessibility acceptance
+        run: npm run e2e:accessibility:dev

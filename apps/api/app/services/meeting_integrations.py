@@ -23,6 +23,7 @@ from app.core.database import get_supabase_schema
 from app.core.microsoft_graph import (
     MICROSOFT_GRAPH_CALLBACK_PATH,
     REQUIRED_MICROSOFT_GRAPH_API_SCOPES,
+    REQUIRED_MICROSOFT_GRAPH_CONTEXT_SCOPES,
     MicrosoftGraphConfigurationError,
     MicrosoftGraphContext,
     build_microsoft_graph_context,
@@ -126,6 +127,61 @@ class MeetingIntegrationService:
                     ),
                 },
             ],
+        }
+
+    def microsoft_readiness(self) -> dict[str, Any]:
+        """Return a secret-free deployment and tenant connection readiness view."""
+        configuration_error_code: str | None = None
+        try:
+            context = self._context()
+        except MicrosoftGraphConfigurationError as exc:
+            context = None
+            configuration_error_code = exc.code
+
+        connections = [
+            self._effective_connection_status(row, context)
+            for row in self._repo.list_connections()
+            if row.get("provider") == MICROSOFT_GRAPH_PROVIDER
+        ]
+        connection = next(
+            (item for item in connections if item.get("effective_status") == "connected"),
+            connections[0] if connections else None,
+        )
+        connection_status = (
+            str(connection.get("effective_status")) if connection else "disconnected"
+        )
+        reconnect_reason = (
+            str(connection.get("reconnect_reason"))
+            if connection and connection.get("reconnect_reason")
+            else None
+        )
+
+        if context is None:
+            next_action = "configure_environment"
+        elif connection_status == "connected":
+            next_action = "none"
+        elif connection_status == "reconnect_required":
+            next_action = "reconnect_organizer"
+        else:
+            next_action = "authorize_organizer"
+
+        return {
+            "provider": MICROSOFT_GRAPH_PROVIDER,
+            "configured": context is not None,
+            "environment": context.environment
+            if context
+            else str(getattr(self._settings, "environment", "")),
+            "deployment_schema": context.deployment_schema if context else self._deployment_schema,
+            "expected_redirect_uri": context.redirect_uri
+            if context
+            else self._safe_expected_redirect_uri(),
+            "required_scopes": sorted(REQUIRED_MICROSOFT_GRAPH_CONTEXT_SCOPES, key=str.casefold),
+            "connection_status": connection_status,
+            "connected": connection_status == "connected",
+            "consent_required": connection_status != "connected",
+            "reconnect_reason": reconnect_reason,
+            "configuration_error_code": configuration_error_code,
+            "next_action": next_action,
         }
 
     def start_oauth(self, actor: CurrentUser) -> OAuthStartResult:
@@ -315,6 +371,13 @@ class MeetingIntegrationService:
             return self._context()
         except MicrosoftGraphConfigurationError:
             return None
+
+    def _safe_expected_redirect_uri(self) -> str | None:
+        public_url = str(getattr(self._settings, "app_public_url", "")).strip().rstrip("/")
+        parsed = urlsplit(public_url)
+        if parsed.scheme != "https" or not parsed.netloc or parsed.path not in {"", "/"}:
+            return None
+        return f"{public_url}{MICROSOFT_GRAPH_CALLBACK_PATH}"
 
     def _effective_connection_status(
         self,

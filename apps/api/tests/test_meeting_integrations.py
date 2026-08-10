@@ -554,6 +554,59 @@ def test_list_marks_legacy_and_context_mismatch_as_reconnect_required(
     assert result["items"][1]["reconnect_reason"] == "context_changed"
 
 
+def test_readiness_is_secret_free_and_explains_unconnected_tenant(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service, _, _, _ = _service(monkeypatch)
+
+    result = service.microsoft_readiness()
+
+    assert result == {
+        "provider": "microsoft_graph",
+        "configured": True,
+        "environment": "development",
+        "deployment_schema": "transmuter_dev",
+        "expected_redirect_uri": (
+            "https://app.example.com/api/meeting-integrations/microsoft/oauth/callback"
+        ),
+        "required_scopes": [
+            "Calendars.ReadWrite",
+            "offline_access",
+            "OnlineMeetings.Read",
+            "OnlineMeetingTranscript.Read.All",
+            "openid",
+            "profile",
+            "User.Read",
+        ],
+        "connection_status": "disconnected",
+        "connected": False,
+        "consent_required": True,
+        "reconnect_reason": None,
+        "configuration_error_code": None,
+        "next_action": "authorize_organizer",
+    }
+    assert "client-secret-never-persisted" not in json.dumps(result)
+    assert CLIENT_ID not in json.dumps(result)
+    assert ENTRA_TENANT_ID not in json.dumps(result)
+
+
+def test_readiness_reports_safe_configuration_failure_without_secrets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service, _, _, _ = _service(monkeypatch)
+    service._settings.microsoft_graph_client_secret = ""  # type: ignore[attr-defined]
+
+    result = service.microsoft_readiness()
+
+    assert result["configured"] is False
+    assert result["connection_status"] == "disconnected"
+    assert result["configuration_error_code"] == "missing_client_secret"
+    assert result["next_action"] == "configure_environment"
+    assert result["expected_redirect_uri"] == (
+        "https://app.example.com/api/meeting-integrations/microsoft/oauth/callback"
+    )
+
+
 def test_disconnect_is_local_tenant_command_without_graph_http(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -652,6 +705,22 @@ class FakeRouterService:
             cookie_value="b" * 43,
         )
 
+    def microsoft_readiness(self) -> dict[str, Any]:
+        return {
+            "provider": "microsoft_graph",
+            "configured": True,
+            "environment": "development",
+            "deployment_schema": "transmuter_dev",
+            "expected_redirect_uri": "https://app.example.com/api/meeting-integrations/microsoft/oauth/callback",
+            "required_scopes": sorted(integration_service.REQUIRED_MICROSOFT_GRAPH_CONTEXT_SCOPES),
+            "connection_status": "disconnected",
+            "connected": False,
+            "consent_required": True,
+            "reconnect_reason": None,
+            "configuration_error_code": None,
+            "next_action": "authorize_organizer",
+        }
+
     def complete_callback(
         self,
         form: OAuthCallbackForm,
@@ -672,6 +741,7 @@ def _router_client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     app = FastAPI()
     app.include_router(integration_router.router)
     app.dependency_overrides[get_current_user] = _actor
+    app.dependency_overrides[integration_router.get_supabase_request_client] = lambda: object()
     return TestClient(app, base_url="https://app.example.com")
 
 
@@ -697,6 +767,23 @@ def test_start_cookie_contract_is_host_only_secure_none_and_callback_scoped(
     assert "SameSite=none" in cookie
     assert f"Max-Age={OAUTH_BINDING_COOKIE_MAX_AGE_SECONDS}" in cookie
     assert "b" * 43 not in response.text
+
+
+def test_readiness_route_requires_tenant_setup_manage_and_returns_safe_contract(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _router_client(monkeypatch)
+
+    response = client.get("/meeting-integrations/microsoft/readiness")
+
+    assert response.status_code == 200
+    assert response.json()["next_action"] == "authorize_organizer"
+    assert "client_secret" not in response.text
+    assert CLIENT_ID not in response.text
+
+    client.app.dependency_overrides[get_current_user] = lambda: _actor(role="pmo_lead")
+    denied = client.get("/meeting-integrations/microsoft/readiness")
+    assert denied.status_code == 403
 
 
 def test_form_post_callback_parses_once_clears_cookie_and_sanitizes_redirect(

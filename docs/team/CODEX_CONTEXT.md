@@ -1,6 +1,6 @@
 # Codex Context - Transmuter
 
-Last updated: 2026-08-09
+Last updated: 2026-08-10
 
 This file captures durable working context for future Codex sessions. It supplements
 `AGENTS.md`, `docs/team/SDLC_PROTOCOL.md`, and `team/DESIGN_SYSTEM.md`; it does not
@@ -24,9 +24,9 @@ replace them.
   and web image `transmuter-web:hostinger`.
 - Hostinger dev Docker project uses API image `transmuter-api:hostinger-dev`
   and web image `transmuter-web:hostinger-dev`.
-- Current functional application commit is `c2f54e9` in development and
+- Current accepted application head is `cdca2da` in development and
   `4860a8a` in production. Development is the only environment authorized for
-  issue `#516`; production must remain unchanged until the founder explicitly
+  issue `#526`; production must remain unchanged until the founder explicitly
   requests promotion. Dev includes the Dashboard/Operations reorganization, the
   dependency-aware Roadmap Explorer Gantt, the three-discipline operating
   navigation, dependency-aware financial metric deletion, and the tenant-owned
@@ -87,6 +87,18 @@ replace them.
   commits while updating rotated database references. The production code
   deploy action for exact merge `4860a8a` was `104398414` and the reviewed
   Graph-scope correction action was `104398440`.
+- Residual functional hardening is deployed to development under issue `#526`
+  and PR `#535`. It provides a secret-free Microsoft readiness API/Admin panel,
+  honest payback loading/error/empty states with reporting provenance, and a
+  protected real development axe/Playwright keyboard gate. Real acceptance
+  passed on the seeded five-tenant ACME administrator: Dashboard, Roadmap,
+  pipeline, payback, and Admin scans had zero configured WCAG violations,
+  keyboard assertions passed, the API returned 7 exact Microsoft scopes and 11
+  governed payback rows, and a real viewer received `403`. Microsoft remains
+  disconnected pending external Entra registration/organizer consent. Hostinger
+  action `108592691` retained stale images, so the VPS-local fallback rebuilt
+  uniquely tagged dev images while preserving environment, volumes, Hermes,
+  and schema. No migration or production action occurred.
 - Hostinger VPS / domain context:
   - Primary domain owned for the VPS: `ishirock.tech`.
   - VPS hostname: `srv1695814.hstgr.cloud`.

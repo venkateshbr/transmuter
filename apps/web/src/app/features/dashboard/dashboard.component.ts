@@ -58,7 +58,7 @@ const DASHBOARD_FILTER_STATE_KEY = 'transmuter.filters.dashboard';
     <div class="p-8 space-y-10 animate-fade-in" [class.hidden]="dashboardError()" style="background:var(--t-bg)">
       @if (data()?.financial_configuration_errors?.length) {
         <section class="border border-amber-500/50 bg-amber-500/10 p-5" role="alert">
-          <p class="text-xs font-black uppercase tracking-widest text-amber-700 dark:text-amber-300">Financial configuration needs attention</p>
+          <p class="text-xs font-black uppercase tracking-widest text-amber-800 dark:text-amber-300">Financial configuration needs attention</p>
           @for (message of data()?.financial_configuration_errors || []; track message) {
             <p class="mt-2 text-sm font-semibold text-[var(--t-text-primary)]">{{ message }}</p>
           }
