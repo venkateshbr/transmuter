@@ -21,6 +21,7 @@ from app.core.microsoft_graph import (
     MicrosoftGraphContext,
     MicrosoftGraphIdentityTokenError,
     build_microsoft_graph_context,
+    canonical_microsoft_directory_id,
     has_required_graph_scopes,
     normalize_scope_set,
     validate_microsoft_id_token,
@@ -83,13 +84,8 @@ def _settings(**overrides: Any) -> SimpleNamespace:
     values: dict[str, Any] = {
         "environment": "production",
         "app_public_url": "https://transmuter.example",
-        "microsoft_graph_redirect_uri": (
-            f"https://transmuter.example{MICROSOFT_GRAPH_CALLBACK_PATH}"
-        ),
-        "microsoft_graph_tenant_id": TENANT_ID,
         "microsoft_graph_client_id": CLIENT_ID,
         "microsoft_graph_client_secret": "client-secret-value",
-        "microsoft_graph_scopes": SCOPES,
         "encryption_key": "encryption-key-value-that-is-at-least-32-characters",
     }
     values.update(overrides)
@@ -97,7 +93,8 @@ def _settings(**overrides: Any) -> SimpleNamespace:
 
 
 def _context(**overrides: Any) -> MicrosoftGraphContext:
-    return build_microsoft_graph_context(_settings(**overrides), "transmuter")
+    entra_tenant_id = str(overrides.pop("entra_tenant_id", TENANT_ID))
+    return build_microsoft_graph_context(_settings(**overrides), "transmuter", entra_tenant_id)
 
 
 def _rsa_key() -> RSAKey:
@@ -188,12 +185,9 @@ def _nonce_digest(nonce: str) -> str:
 
 
 def test_context_is_canonical_immutable_and_uses_fixed_endpoints() -> None:
-    settings = _settings(
-        environment=" Production ",
-        microsoft_graph_redirect_uri="",
-    )
+    settings = _settings(environment=" Production ")
 
-    context = build_microsoft_graph_context(settings, "TRANSMUTER")
+    context = build_microsoft_graph_context(settings, "TRANSMUTER", TENANT_ID)
 
     assert context.environment == "production"
     assert context.deployment_schema == "transmuter"
@@ -245,12 +239,14 @@ def test_scope_helpers_normalize_order_whitespace_and_duplicates() -> None:
     assert exc_info.value.code == "invalid_scopes"
 
 
-def test_context_turns_missing_scope_configuration_into_safe_error() -> None:
-    with pytest.raises(MicrosoftGraphConfigurationError) as exc_info:
-        _context(microsoft_graph_scopes=None)
+def test_context_owns_scopes_and_redirect_in_code() -> None:
+    context = _context(
+        microsoft_graph_scopes="Mail.Read",
+        microsoft_graph_redirect_uri="https://attacker.example/callback",
+    )
 
-    assert exc_info.value.code == "invalid_scopes"
-    assert str(exc_info.value) == "Microsoft Graph integration configuration is invalid."
+    assert context.scopes == tuple(sorted(REQUIRED_MICROSOFT_GRAPH_CONTEXT_SCOPES))
+    assert context.redirect_uri == (f"https://transmuter.example{MICROSOFT_GRAPH_CALLBACK_PATH}")
 
 
 def test_scope_helpers_canonicalize_known_case_uri_forms_and_duplicates() -> None:
@@ -272,35 +268,17 @@ def test_scope_helpers_canonicalize_known_case_uri_forms_and_duplicates() -> Non
     assert has_required_graph_scopes(normalized)
 
 
-@pytest.mark.parametrize("extra_scope", ["Mail.Read", "Mail.ReadWrite", "Custom.Scope"])
-def test_context_rejects_unreviewed_requested_scopes(extra_scope: str) -> None:
-    with pytest.raises(MicrosoftGraphConfigurationError) as exc_info:
-        _context(microsoft_graph_scopes=f"{SCOPES} {extra_scope}")
-
-    assert exc_info.value.code == "unreviewed_scopes"
-
-
-@pytest.mark.parametrize("missing_scope", sorted(REQUIRED_MICROSOFT_GRAPH_SCOPES))
-def test_context_rejects_each_missing_required_scope(missing_scope: str) -> None:
-    scopes = " ".join(REQUIRED_MICROSOFT_GRAPH_SCOPES - {missing_scope})
-
-    with pytest.raises(MicrosoftGraphConfigurationError) as exc_info:
-        _context(microsoft_graph_scopes=scopes)
-
-    assert exc_info.value.code == "missing_required_scopes"
-
-
 @pytest.mark.parametrize(
     ("field", "value", "code"),
     [
-        ("microsoft_graph_tenant_id", "common", "invalid_tenant_id"),
-        ("microsoft_graph_tenant_id", "organizations", "invalid_tenant_id"),
-        ("microsoft_graph_tenant_id", "consumers", "invalid_tenant_id"),
-        ("microsoft_graph_tenant_id", "not-a-guid", "invalid_tenant_id"),
-        ("microsoft_graph_tenant_id", TENANT_ID.upper(), "invalid_tenant_id"),
-        ("microsoft_graph_tenant_id", f" {TENANT_ID}", "invalid_tenant_id"),
+        ("entra_tenant_id", "common", "invalid_tenant_id"),
+        ("entra_tenant_id", "organizations", "invalid_tenant_id"),
+        ("entra_tenant_id", "consumers", "invalid_tenant_id"),
+        ("entra_tenant_id", "not-a-guid", "invalid_tenant_id"),
+        ("entra_tenant_id", TENANT_ID.upper(), "invalid_tenant_id"),
+        ("entra_tenant_id", f" {TENANT_ID}", "invalid_tenant_id"),
         (
-            "microsoft_graph_tenant_id",
+            "entra_tenant_id",
             "00000000-0000-0000-0000-000000000000",
             "invalid_tenant_id",
         ),
@@ -331,75 +309,24 @@ def test_context_rejects_invalid_identity_and_deployment_values(
 
 
 @pytest.mark.parametrize(
-    ("app_public_url", "redirect_uri", "code"),
+    ("app_public_url", "code"),
     [
-        (
-            "http://transmuter.example",
-            f"http://transmuter.example{MICROSOFT_GRAPH_CALLBACK_PATH}",
-            "insecure_app_public_url",
-        ),
-        (
-            "https://user@transmuter.example",
-            f"https://transmuter.example{MICROSOFT_GRAPH_CALLBACK_PATH}",
-            "invalid_app_public_url",
-        ),
-        (
-            "https://transmuter.example/app",
-            f"https://transmuter.example/app{MICROSOFT_GRAPH_CALLBACK_PATH}",
-            "invalid_app_public_url",
-        ),
-        (
-            "https://transmuter.example?environment=dev",
-            f"https://transmuter.example{MICROSOFT_GRAPH_CALLBACK_PATH}",
-            "invalid_app_public_url",
-        ),
-        (
-            "https://transmuter.example?",
-            f"https://transmuter.example{MICROSOFT_GRAPH_CALLBACK_PATH}",
-            "invalid_app_public_url",
-        ),
-        (
-            "https://transmuter.example#",
-            f"https://transmuter.example{MICROSOFT_GRAPH_CALLBACK_PATH}",
-            "invalid_app_public_url",
-        ),
-        (
-            "https://transmuter.example/?",
-            f"https://transmuter.example{MICROSOFT_GRAPH_CALLBACK_PATH}",
-            "invalid_app_public_url",
-        ),
-        (
-            "https://transmuter.example/#",
-            f"https://transmuter.example{MICROSOFT_GRAPH_CALLBACK_PATH}",
-            "invalid_app_public_url",
-        ),
-        (
-            "https://transmuter.example",
-            f"https://other.example{MICROSOFT_GRAPH_CALLBACK_PATH}",
-            "invalid_redirect_uri",
-        ),
-        (
-            "https://transmuter.example",
-            "https://transmuter.example/api/meeting-integrations/microsoft/oauth/wrong",
-            "invalid_redirect_uri",
-        ),
-        (
-            "https://transmuter.example",
-            f"https://transmuter.example{MICROSOFT_GRAPH_CALLBACK_PATH}?x=1",
-            "invalid_redirect_uri",
-        ),
+        ("http://transmuter.example", "insecure_app_public_url"),
+        ("https://user@transmuter.example", "invalid_app_public_url"),
+        ("https://transmuter.example/app", "invalid_app_public_url"),
+        ("https://transmuter.example?environment=dev", "invalid_app_public_url"),
+        ("https://transmuter.example?", "invalid_app_public_url"),
+        ("https://transmuter.example#", "invalid_app_public_url"),
+        ("https://transmuter.example/?", "invalid_app_public_url"),
+        ("https://transmuter.example/#", "invalid_app_public_url"),
     ],
 )
 def test_context_rejects_callback_origin_path_and_transport_swaps(
     app_public_url: str,
-    redirect_uri: str,
     code: str,
 ) -> None:
     with pytest.raises(MicrosoftGraphConfigurationError) as exc_info:
-        _context(
-            app_public_url=app_public_url,
-            microsoft_graph_redirect_uri=redirect_uri,
-        )
+        _context(app_public_url=app_public_url)
 
     assert exc_info.value.code == code
 
@@ -409,7 +336,6 @@ def test_context_rejects_http_even_for_loopback(origin: str) -> None:
     with pytest.raises(MicrosoftGraphConfigurationError) as exc_info:
         _context(
             app_public_url=origin,
-            microsoft_graph_redirect_uri=f"{origin}{MICROSOFT_GRAPH_CALLBACK_PATH}",
         )
 
     assert exc_info.value.code == "insecure_app_public_url"
@@ -417,25 +343,31 @@ def test_context_rejects_http_even_for_loopback(origin: str) -> None:
 
 def test_fingerprints_are_stable_for_scope_order_and_change_on_boundaries() -> None:
     base = _context()
-    reordered = _context(microsoft_graph_scopes=" ".join(reversed(SCOPES.split())))
+    reordered = _context(microsoft_graph_scopes="Mail.Read")
 
     assert reordered.context_fingerprint == base.context_fingerprint
     assert reordered.encryption_key_fingerprint == base.encryption_key_fingerprint
 
     changed_contexts = [
-        build_microsoft_graph_context(_settings(environment="development"), "transmuter"),
-        build_microsoft_graph_context(_settings(), "transmuter_dev"),
-        _context(microsoft_graph_client_id="22222222-2222-2222-2222-222222222222"),
-        _context(microsoft_graph_tenant_id="33333333-3333-3333-3333-333333333333"),
-        _context(
-            app_public_url="https://other.example",
-            microsoft_graph_redirect_uri=(f"https://other.example{MICROSOFT_GRAPH_CALLBACK_PATH}"),
+        build_microsoft_graph_context(
+            _settings(environment="development"), "transmuter", TENANT_ID
         ),
+        build_microsoft_graph_context(_settings(), "transmuter_dev", TENANT_ID),
+        _context(microsoft_graph_client_id="22222222-2222-2222-2222-222222222222"),
+        _context(entra_tenant_id="33333333-3333-3333-3333-333333333333"),
+        _context(app_public_url="https://other.example"),
         _context(encryption_key="rotated-" + ("test-key-" * 4)),
     ]
 
     assert all(value.context_fingerprint != base.context_fingerprint for value in changed_contexts)
     assert changed_contexts[-1].encryption_key_fingerprint != base.encryption_key_fingerprint
+
+
+def test_directory_id_validator_accepts_only_canonical_organizational_guid() -> None:
+    assert canonical_microsoft_directory_id(TENANT_ID) == TENANT_ID
+    for invalid in ("common", "organizations", TENANT_ID.upper(), f" {TENANT_ID}"):
+        with pytest.raises(MicrosoftGraphConfigurationError):
+            canonical_microsoft_directory_id(invalid)
 
 
 def test_validate_id_token_accepts_valid_rs256_token_and_returns_identifiers_only() -> None:

@@ -260,11 +260,12 @@ apply_file_with_hostinger_job() {
 
   require_command curl
   require_command jq
+  require_command gzip
 
   sql_name="$(basename "${sql_file}")"
   api_token="$(hostinger_api_token)"
   project_name="${HOSTINGER_SCHEMA_PROJECT_NAME:-transmuter-schema-${ENVIRONMENT}-$(date +%Y%m%d%H%M%S)}"
-  sql_payload="$(base64 < "${sql_file}" | tr -d '\n')"
+  sql_payload="$(gzip -c "${sql_file}" | base64 | tr -d '\n')"
   sql_sha256="$(file_sha256 "${sql_file}")"
   compose_content="$(cat <<YAML
 services:
@@ -274,7 +275,7 @@ services:
       - sh
       - -ec
       - |
-        printf '%s' "\${MIGRATION_SQL_B64}" | base64 -d > /tmp/change.sql
+        printf '%s' "\${MIGRATION_SQL_GZIP_B64}" | base64 -d | gzip -d > /tmp/change.sql
         actual_sha256="\$(sha256sum /tmp/change.sql | awk '{print \$1}')"
         test "\$\${actual_sha256}" = "\${MIGRATION_SQL_SHA256}"
         psql "\${SCHEMA_DATABASE_URL}" -v ON_ERROR_STOP=1 --single-transaction -f /tmp/change.sql
@@ -282,7 +283,7 @@ services:
     environment:
       SCHEMA_DATABASE_URL: \${SCHEMA_DATABASE_URL:?}
       PGOPTIONS: \${PGOPTIONS:?}
-      MIGRATION_SQL_B64: \${MIGRATION_SQL_B64:?}
+      MIGRATION_SQL_GZIP_B64: \${MIGRATION_SQL_GZIP_B64:?}
       MIGRATION_SQL_SHA256: \${MIGRATION_SQL_SHA256:?}
     networks:
       - supabase
@@ -295,7 +296,7 @@ networks:
 YAML
 )"
   environment="$(
-    printf 'SCHEMA_DATABASE_URL=%s\nPGOPTIONS=%s\nMIGRATION_SQL_B64=%s\nMIGRATION_SQL_SHA256=%s\n' \
+    printf 'SCHEMA_DATABASE_URL=%s\nPGOPTIONS=%s\nMIGRATION_SQL_GZIP_B64=%s\nMIGRATION_SQL_SHA256=%s\n' \
       "${INTERNAL_SCHEMA_DATABASE_URL}" \
       "${PGOPTIONS_VALUE}" \
       "${sql_payload}" \

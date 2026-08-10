@@ -50,16 +50,8 @@ def _settings() -> SimpleNamespace:
     return SimpleNamespace(
         environment="development",
         app_public_url="https://app.example.com",
-        microsoft_graph_tenant_id=ENTRA_TENANT_ID,
         microsoft_graph_client_id=CLIENT_ID,
         microsoft_graph_client_secret="client-secret-never-persisted",
-        microsoft_graph_redirect_uri=(
-            "https://app.example.com/api/meeting-integrations/microsoft/oauth/callback"
-        ),
-        microsoft_graph_scopes=(
-            "openid profile offline_access User.Read Calendars.ReadWrite "
-            "OnlineMeetings.Read OnlineMeetingTranscript.Read.All"
-        ),
         encryption_key=ENCRYPTION_KEY,
         recall_meeting_bot_enabled=False,
         fireflies_meeting_bot_enabled=False,
@@ -112,6 +104,13 @@ class FakeRepository:
         self.completed: list[dict[str, Any]] = []
         self.purged: list[dict[str, Any]] = []
         self.connections: list[dict[str, Any]] = []
+        self.tenant_config: dict[str, Any] | None = {
+            "tenant_id": str(TENANT_ID),
+            "provider": "microsoft_graph",
+            "entra_tenant_id": ENTRA_TENANT_ID,
+            "configured_by_user_id": str(ACTOR_ID),
+        }
+        self.config_updates: list[dict[str, Any]] = []
         self.disconnect_result = True
         self.disconnect_calls: list[UUID] = []
         self.actor: dict[str, Any] | None = {
@@ -124,6 +123,19 @@ class FakeRepository:
 
     def list_connections(self) -> list[dict[str, Any]]:
         return self.connections
+
+    def get_microsoft_tenant_config(self) -> dict[str, Any] | None:
+        return dict(self.tenant_config) if self.tenant_config else None
+
+    def set_microsoft_tenant_config(self, **data: Any) -> str:
+        self.config_updates.append(data)
+        self.tenant_config = {
+            "tenant_id": str(TENANT_ID),
+            "provider": "microsoft_graph",
+            "entra_tenant_id": data["entra_tenant_id"],
+            "configured_by_user_id": str(data["actor_id"]),
+        }
+        return str(TENANT_ID)
 
     def purge_expired_oauth_states(self, **data: Any) -> None:
         self.purged.append(data)
@@ -564,6 +576,9 @@ def test_readiness_is_secret_free_and_explains_unconnected_tenant(
     assert result == {
         "provider": "microsoft_graph",
         "configured": True,
+        "platform_configured": True,
+        "tenant_directory_configured": True,
+        "tenant_directory_id": ENTRA_TENANT_ID,
         "environment": "development",
         "deployment_schema": "transmuter_dev",
         "expected_redirect_uri": (
@@ -587,7 +602,62 @@ def test_readiness_is_secret_free_and_explains_unconnected_tenant(
     }
     assert "client-secret-never-persisted" not in json.dumps(result)
     assert CLIENT_ID not in json.dumps(result)
-    assert ENTRA_TENANT_ID not in json.dumps(result)
+    assert ENTRA_TENANT_ID in json.dumps(result)
+
+
+def test_readiness_requires_tenant_directory_without_hiding_platform_readiness(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service, repo, _, _ = _service(monkeypatch)
+    repo.tenant_config = None
+
+    result = service.microsoft_readiness()
+
+    assert result["configured"] is False
+    assert result["platform_configured"] is True
+    assert result["tenant_directory_configured"] is False
+    assert result["tenant_directory_id"] is None
+    assert result["configuration_error_code"] == "missing_tenant_directory"
+    assert result["next_action"] == "configure_tenant_directory"
+
+
+def test_tenant_admin_configures_canonical_directory_and_must_disconnect_to_change(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service, repo, _, _ = _service(monkeypatch)
+    new_directory = "60000000-0000-0000-0000-000000000002"
+    repo.tenant_config = None
+
+    result = service.configure_microsoft_tenant(_actor(role="tenant_admin"), new_directory)
+
+    assert result["tenant_directory_id"] == new_directory
+    assert repo.config_updates == [{"entra_tenant_id": new_directory, "actor_id": ACTOR_ID}]
+
+    repo.connections = [{"provider": "microsoft_graph", "entra_tenant_id": new_directory}]
+    with pytest.raises(ValueError, match="Disconnect"):
+        service.configure_microsoft_tenant(
+            _actor(role="tenant_admin"),
+            "60000000-0000-0000-0000-000000000003",
+        )
+
+
+def test_directory_configuration_rejects_unauthorized_cross_tenant_and_alias_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service, repo, _, _ = _service(monkeypatch)
+
+    with pytest.raises(PermissionError):
+        service.configure_microsoft_tenant(_actor(role="pmo_lead"), ENTRA_TENANT_ID)
+    with pytest.raises(PermissionError, match="tenant mismatch"):
+        service.configure_microsoft_tenant(_actor(tenant_id=OTHER_TENANT_ID), ENTRA_TENANT_ID)
+    for invalid in (
+        "organizations",
+        "common",
+        "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee".upper(),
+    ):
+        with pytest.raises(ValueError):
+            service.configure_microsoft_tenant(_actor(), invalid)
+    assert repo.config_updates == []
 
 
 def test_readiness_reports_safe_configuration_failure_without_secrets(
@@ -709,6 +779,9 @@ class FakeRouterService:
         return {
             "provider": "microsoft_graph",
             "configured": True,
+            "platform_configured": True,
+            "tenant_directory_configured": True,
+            "tenant_directory_id": ENTRA_TENANT_ID,
             "environment": "development",
             "deployment_schema": "transmuter_dev",
             "expected_redirect_uri": "https://app.example.com/api/meeting-integrations/microsoft/oauth/callback",
@@ -720,6 +793,13 @@ class FakeRouterService:
             "configuration_error_code": None,
             "next_action": "authorize_organizer",
         }
+
+    def configure_microsoft_tenant(
+        self, _actor: CurrentUser, directory_tenant_id: str
+    ) -> dict[str, Any]:
+        result = self.microsoft_readiness()
+        result["tenant_directory_id"] = directory_tenant_id
+        return result
 
     def complete_callback(
         self,
@@ -767,6 +847,48 @@ def test_start_cookie_contract_is_host_only_secure_none_and_callback_scoped(
     assert "SameSite=none" in cookie
     assert f"Max-Age={OAUTH_BINDING_COOKIE_MAX_AGE_SECONDS}" in cookie
     assert "b" * 43 not in response.text
+
+
+def test_router_saves_tenant_directory_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = _router_client(monkeypatch)
+
+    response = client.put(
+        "/meeting-integrations/microsoft/configuration",
+        json={"directory_tenant_id": ENTRA_TENANT_ID},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["tenant_directory_id"] == ENTRA_TENANT_ID
+
+
+def test_tenant_native_migration_is_rls_locked_audited_and_preserves_connections() -> None:
+    root = Path(__file__).resolve().parents[3]
+    migration = (
+        root / "supabase/migrations/20260810000001_tenant_native_microsoft_graph.sql"
+    ).read_text(encoding="utf-8")
+    lowered = migration.lower()
+
+    assert "create table if not exists microsoft_graph_tenant_configs" in lowered
+    assert "tenant_id              uuid primary key" in lowered
+    assert "references organizations(id) on delete cascade" in lowered
+    assert "alter table microsoft_graph_tenant_configs enable row level security" in lowered
+    assert "using (tenant_id = current_tenant_id())" in lowered
+    assert "from public, anon, authenticated" in lowered
+    assert "to authenticated" in lowered
+    assert "security definer" in lowered
+    assert "set search_path = pg_catalog, %1$i" in lowered
+    assert "pg_advisory_xact_lock" in lowered
+    assert lowered.index("pg_advisory_xact_lock") < lowered.index("for update")
+    assert "platform_user.tenant_id = p_tenant_id" in lowered
+    assert "platform_user.role in ('transformation_office', 'tenant_admin')" in lowered
+    assert "microsoft_graph_connection_must_be_disconnected" in lowered
+    assert "pkce_verifier_encrypted = null" in lowered
+    assert "insert into %1$i.audit_log" in lowered
+    assert "to service_role" in lowered
+    assert "from integration_connections as connection" in lowered
+    assert "connection.entra_tenant_id is not null" in lowered
 
 
 def test_readiness_route_requires_tenant_setup_manage_and_returns_safe_contract(
@@ -1154,9 +1276,12 @@ def test_hostinger_schema_job_embeds_sql_for_private_repository() -> None:
     root = Path(__file__).resolve().parents[3]
     schema_apply = (root / "infra/hostinger/apply-schema-sql.sh").read_text(encoding="utf-8")
 
-    assert 'sql_payload="$(base64 < "${sql_file}" | tr -d \'\\n\')"' in schema_apply
+    assert 'sql_payload="$(gzip -c "${sql_file}" | base64 | tr -d \'\\n\')"' in schema_apply
     assert 'sql_sha256="$(file_sha256 "${sql_file}")"' in schema_apply
-    assert r"""printf '%s' "\${MIGRATION_SQL_B64}" | base64 -d > /tmp/change.sql""" in schema_apply
+    assert (
+        r"""printf '%s' "\${MIGRATION_SQL_GZIP_B64}" | base64 -d | gzip -d > /tmp/change.sql"""
+        in schema_apply
+    )
     assert r'''test "\$\${actual_sha256}" = "\${MIGRATION_SQL_SHA256}"''' in schema_apply
     assert "MIGRATION_SQL_URL" not in schema_apply
 

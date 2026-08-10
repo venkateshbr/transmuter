@@ -25,7 +25,6 @@ ENTRA_TENANT_ID = "11111111-1111-1111-1111-111111111111"
 CLIENT_ID = "22222222-2222-2222-2222-222222222222"
 ACCOUNT_ID = "33333333-3333-3333-3333-333333333333"
 API_SCOPES = "User.Read Calendars.ReadWrite OnlineMeetings.Read OnlineMeetingTranscript.Read.All"
-REQUEST_SCOPES = f"openid profile offline_access {API_SCOPES}"
 
 
 class FakeResponse:
@@ -137,16 +136,13 @@ def configured_graph(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "environment", "test")
     monkeypatch.setattr(settings, "supabase_schema", "transmuter_dev")
     monkeypatch.setattr(settings, "app_public_url", "https://transmuter-dev.example.com")
-    monkeypatch.setattr(settings, "microsoft_graph_tenant_id", ENTRA_TENANT_ID)
     monkeypatch.setattr(settings, "microsoft_graph_client_id", CLIENT_ID)
     monkeypatch.setattr(settings, "microsoft_graph_client_secret", "client-secret")
-    monkeypatch.setattr(settings, "microsoft_graph_redirect_uri", "")
-    monkeypatch.setattr(settings, "microsoft_graph_scopes", REQUEST_SCOPES)
     monkeypatch.setattr(settings, "encryption_key", "test-encryption-key-with-enough-entropy")
 
 
 def valid_connection(*, expired: bool = False, **overrides: object) -> dict:
-    context = build_microsoft_graph_context(settings, "transmuter_dev")
+    context = build_microsoft_graph_context(settings, "transmuter_dev", ENTRA_TENANT_ID)
     expires_at = datetime.now(UTC) + timedelta(minutes=-5 if expired else 30)
     row = {
         "id": "44444444-4444-4444-4444-444444444444",
