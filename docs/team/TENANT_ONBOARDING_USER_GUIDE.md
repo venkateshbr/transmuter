@@ -775,17 +775,24 @@ Meeting features include:
 - AI-assisted action item, decision, and minutes extraction.
 - Series cancellation when supported by provider integration.
 
-Tenant administrators configure Microsoft once in **Admin -> Microsoft 365**. The
+Tenant administrators first save their canonical Entra **Directory (tenant)
+ID**, then authorize one organizer in **Admin -> Microsoft 365**. The common
+application/client credential belongs to the Transmuter environment; it is not
+entered or displayed in tenant Admin. Microsoft creates a local enterprise
+application/service principal and consent grant in the customer directory. The
 authorized Microsoft identity is the sender/organizer for every Teams invitation
-in that tenant, and the encrypted tenant credential is reused for calendar event
-updates and Microsoft transcript synchronization. Meeting users can schedule and
-sync Teams events but cannot select, replace, or disconnect the organizer.
+in that Transmuter tenant, and its encrypted tenant tokens are reused for
+calendar event updates and Microsoft transcript synchronization. Meeting users
+can schedule and sync Teams events but cannot select, replace, or disconnect the
+organizer.
 When **Sync from Microsoft** succeeds, the Import Transcript dialog remains open
 and the transcript text area is filled for review before import. Pending,
 reconnection, and Microsoft tenant-policy results are shown in that same dialog.
 If Microsoft reports `GraphAccessToTranscriptsDisabled`, the tenant's Microsoft
 administrator must permit Graph transcript access. If Transmuter reports that
 reconnection is required, reconnect the organizer in **Admin -> Microsoft 365**.
+Customer-managed application credentials (BYOA) are not part of this onboarding
+flow; that optional enterprise mode is deferred under GitHub issue #546.
 
 ### 10.11 Global Search and Portfolio Assistant
 

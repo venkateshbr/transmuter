@@ -95,6 +95,11 @@ Development acceptance:
   the configuration mutation produced matching audited create/update events.
   No Microsoft organizer consent or Graph call was performed, so live organizer
   consent/invite/transcript acceptance remains external follow-up.
+- Canonical administration, design, onboarding and environment references now
+  distinguish the shared environment application credential from tenant-owned
+  directory/service-principal/consent/token state, include the founder testing
+  checklist, and identify customer-managed applications (BYOA) as deferred
+  issue `#546` rather than a currently available Admin setting.
 - Angular `46/46` tests, production build, TypeScript, Prettier, focused backend
   Microsoft integration tests, Ruff, mypy, migration drift/spec validation, and
   all GitHub PR checks passed. The broad backend suite still has known

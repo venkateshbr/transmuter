@@ -53,6 +53,11 @@ replace them.
   PKCE/form-post tenant authority, Admin UI, and WCAG checks. Migration
   `20260810000001_tenant_native_microsoft_graph.sql` is applied only to
   `transmuter_dev`; production is unchanged.
+- Customer-managed Microsoft Entra application credentials (BYOA) are a
+  deferred enterprise connector mode under issue `#546`. Current testing must
+  use the shipped Transmuter-managed multitenant application: common client
+  credential per environment, with tenant-specific Directory ID, local service
+  principal/consent, authority, organizer, grants and encrypted tokens.
 - Functional remediation is deployed to development under PR `#525`. The
   `ai_copilot_actions` migration is applied only to `transmuter_dev`; the API
   now supports tenant-scoped cancellation and atomic, exactly-once confirmation.
