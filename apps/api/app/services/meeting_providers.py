@@ -97,6 +97,7 @@ class MicrosoftGraphMeetingProvider:
             self._context: MicrosoftGraphContext | None = build_microsoft_graph_context(
                 settings,
                 get_supabase_schema(),
+                str(connection.get("entra_tenant_id") or ""),
             )
         except MicrosoftGraphConfigurationError:
             self._context = None

@@ -1,0 +1,90 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import { loadTestCredentials } from './test-credentials.mjs';
+
+const baseUrl = process.env.TRANSMUTER_UI_BASE_URL ?? 'https://transmuter-dev.ishirock.tech';
+const { email, password } = loadTestCredentials({ tenant: 'acme' });
+const target = new URL(baseUrl);
+
+if (target.protocol !== 'https:' || target.hostname !== 'transmuter-dev.ishirock.tech') {
+  throw new Error('Accessibility acceptance is restricted to the approved development environment.');
+}
+
+async function settle(page) {
+  await page.waitForLoadState('domcontentloaded');
+  await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => undefined);
+  await page.locator('div[role="status"].fixed.inset-0').waitFor({ state: 'hidden', timeout: 30_000 }).catch(() => undefined);
+}
+
+async function openRoute(page, path) {
+  await page.goto(`${baseUrl}${path}`, { waitUntil: 'domcontentloaded' });
+  await settle(page);
+  expect(new URL(page.url()).pathname).toBe(path);
+}
+
+async function scan(page, path) {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  expect(results.violations, `${path} WCAG violations:\n${results.violations.map(
+    violation => `${violation.id}: ${violation.nodes.map(node => node.target.join(' ')).join(', ')}`,
+  ).join('\n')}`).toEqual([]);
+}
+
+test('real development dashboards and critical keyboard paths meet the automated WCAG gate', async ({ page }) => {
+  test.setTimeout(180_000);
+  const pageErrors = [];
+  const serverErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+  page.on('response', response => {
+    if (response.status() >= 500) serverErrors.push(`${response.status()} ${new URL(response.url()).pathname}`);
+  });
+
+  await page.goto(`${baseUrl}/auth/login`, { waitUntil: 'domcontentloaded' });
+  await page.getByLabel('Email Address').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in to Transmuter' }).click();
+  await page.waitForURL(url => url.pathname === '/dashboard', { timeout: 30_000 });
+  await settle(page);
+
+  await expect(page.getByRole('heading', { name: 'Operational Dashboard.' })).toBeVisible();
+  await page.getByRole('button', { name: 'Customize dashboard layout' }).focus();
+  await page.keyboard.press('Enter');
+  const resize = page.getByRole('button', { name: /^Resize / }).first();
+  await expect(resize).toBeVisible();
+  await resize.focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Cancel dashboard layout changes' }).click();
+  await scan(page, '/dashboard');
+
+  await openRoute(page, '/progress/roadmap');
+  const milestone = page.locator('[data-roadmap-milestone]').first();
+  await expect(milestone).toBeVisible();
+  await milestone.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('roadmap-milestone-modal')).toBeVisible();
+  await page.getByRole('button', { name: 'Close milestone detail' }).click();
+  await scan(page, '/progress/roadmap');
+
+  await openRoute(page, '/initiatives/pipeline');
+  const pipelineRow = page.locator('[role="button"][aria-expanded]').first();
+  await expect(pipelineRow).toBeVisible();
+  await pipelineRow.focus();
+  await page.keyboard.press('Space');
+  await expect(pipelineRow).toHaveAttribute('aria-expanded', 'true');
+  await scan(page, '/initiatives/pipeline');
+
+  await openRoute(page, '/admin');
+  await page.getByRole('button', { name: 'Open Microsoft 365 admin tab' }).click();
+  await expect(page.getByTestId('microsoft-readiness')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel('Directory (tenant) ID')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save Microsoft Entra directory ID' })).toBeVisible();
+  await scan(page, '/admin?tab=Microsoft%20365');
+
+  await openRoute(page, '/financials/investments-payback');
+  await expect(page.getByTestId('payback-context')).toBeVisible({ timeout: 30_000 });
+  await scan(page, '/financials/investments-payback');
+
+  expect(pageErrors, 'Uncaught browser errors').toEqual([]);
+  expect(serverErrors, 'Server errors').toEqual([]);
+});

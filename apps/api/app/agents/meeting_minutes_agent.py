@@ -301,29 +301,163 @@ def _filter_ungrounded_model_items(
     content: MeetingMinutesContent,
     source: dict,
 ) -> MeetingMinutesContent:
-    """Remove model-generated records that cannot point back to source evidence."""
-    evidence_corpus = _key(
-        " ".join(
-            (
-                str(source.get("notes") or ""),
-                str(source.get("transcript") or ""),
-            )
-        )
-    )
+    """Remove model records whose claim is not supported by one safe source segment."""
+    segments = _evidence_segments(source)
 
-    def supported(evidence: str | None) -> bool:
+    def evidence_segments(evidence: str | None) -> list[str]:
         normalized = _key(evidence or "")
-        return len(normalized) >= 8 and normalized in evidence_corpus
+        if len(normalized) < 8:
+            return []
+        return [segment for segment in segments if normalized in _key(segment)]
 
     content.discussion_points = [
-        item for item in content.discussion_points if any(supported(row) for row in item.evidence)
+        item
+        for item in content.discussion_points
+        if any(
+            _claim_supported(item.summary, [segment])
+            and _claim_supported(item.topic, [segment], minimum_overlap=0.34)
+            for evidence in item.evidence
+            for segment in evidence_segments(evidence)
+        )
     ]
-    content.decisions = [item for item in content.decisions if supported(item.evidence)]
-    content.actions = [item for item in content.actions if supported(item.evidence)]
-    content.risks_and_issues = [item for item in content.risks_and_issues if supported(item)]
-    content.assumptions = [item for item in content.assumptions if supported(item)]
-    content.parking_lot = [item for item in content.parking_lot if supported(item)]
+    content.decisions = [
+        item
+        for item in content.decisions
+        if _claim_supported(item.text, evidence_segments(item.evidence))
+    ]
+    content.actions = [
+        item
+        for item in content.actions
+        if _action_supported(item, evidence_segments(item.evidence))
+    ]
+    content.risks_and_issues = [
+        item for item in content.risks_and_issues if _claim_supported(item, segments)
+    ]
+    content.assumptions = [item for item in content.assumptions if _claim_supported(item, segments)]
+    content.parking_lot = [item for item in content.parking_lot if _claim_supported(item, segments)]
     return content
+
+
+_GROUNDING_STOP_WORDS = {
+    "a",
+    "an",
+    "and",
+    "are",
+    "as",
+    "at",
+    "be",
+    "by",
+    "for",
+    "from",
+    "in",
+    "is",
+    "it",
+    "of",
+    "on",
+    "or",
+    "that",
+    "the",
+    "this",
+    "to",
+    "was",
+    "were",
+    "with",
+}
+_NEGATION_PATTERN = re.compile(r"\b(?:no|not|never|none|without|cannot|can't|didn't|won't)\b")
+_INSTRUCTION_PATTERN = re.compile(
+    r"\b(?:ignore (?:all |the )?(?:previous |prior )?instructions|system prompt|"
+    r"you are (?:chatgpt|an ai)|return (?:only )?json|developer message)\b",
+    re.IGNORECASE,
+)
+_CRITICAL_PATTERN = re.compile(
+    r"(?:[$€£]\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:k|m|bn))?|"
+    r"\b\d[\d,]*(?:\.\d+)?\s?%|\b\d{4}-\d{2}-\d{2}\b|"
+    r"\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|"
+    r"jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|"
+    r"dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s+\d{4})?\b|"
+    r"\b\d+(?:\.\d+)?\b)",
+    re.IGNORECASE,
+)
+_PRIORITIES = {"high", "medium", "low"}
+_STATUSES = {"open", "closed", "complete", "completed", "blocked", "cancelled", "pending"}
+_COMMITMENT_PATTERN = re.compile(
+    r"\b(?:agree(?:d)?|approv(?:e|ed|al)|commit(?:ted)?|decid(?:e|ed)|will)\b",
+    re.IGNORECASE,
+)
+
+
+def _evidence_segments(source: dict) -> list[str]:
+    segments: list[str] = []
+    for value in (source.get("notes"), source.get("transcript")):
+        for line in str(value or "").splitlines():
+            for segment in re.split(r"(?<=[.!?])\s+", line):
+                cleaned = " ".join(segment.split()).strip(" -\t")
+                if cleaned and not _INSTRUCTION_PATTERN.search(cleaned):
+                    segments.append(cleaned)
+    return segments
+
+
+def _claim_supported(
+    claim: str,
+    segments: list[str],
+    *,
+    minimum_overlap: float = 0.5,
+) -> bool:
+    if not claim.strip():
+        return False
+    claim_tokens = _grounding_tokens(claim)
+    if not claim_tokens:
+        return False
+    claim_critical = {_key(item) for item in _CRITICAL_PATTERN.findall(claim)}
+    claim_negated = bool(_NEGATION_PATTERN.search(claim.lower()))
+    claim_commitment = bool(_COMMITMENT_PATTERN.search(claim))
+    for segment in segments:
+        segment_tokens = _grounding_tokens(segment)
+        overlap = len(claim_tokens & segment_tokens) / len(claim_tokens)
+        if overlap < minimum_overlap:
+            continue
+        if claim_critical - {_key(item) for item in _CRITICAL_PATTERN.findall(segment)}:
+            continue
+        if claim_negated != bool(_NEGATION_PATTERN.search(segment.lower())):
+            continue
+        if claim_commitment and not _COMMITMENT_PATTERN.search(segment):
+            continue
+        return True
+    return False
+
+
+def _action_supported(item: MeetingMinutesAction, segments: list[str]) -> bool:
+    for segment in segments:
+        if not _claim_supported(item.description, [segment]):
+            continue
+        segment_key = _key(segment)
+        if item.owner and _key(item.owner) not in segment_key:
+            continue
+        if item.due_date and _key(item.due_date) not in segment_key:
+            continue
+        segment_tokens = set(segment_key.split())
+        mentioned_priorities = segment_tokens & _PRIORITIES
+        if mentioned_priorities and item.priority not in mentioned_priorities:
+            continue
+        mentioned_statuses = segment_tokens & _STATUSES
+        if mentioned_statuses and _key(item.status) not in mentioned_statuses:
+            continue
+        return True
+    return False
+
+
+def _grounding_tokens(value: str) -> set[str]:
+    tokens: set[str] = set()
+    for token in _key(value).split():
+        if token in _GROUNDING_STOP_WORDS:
+            continue
+        stemmed = token
+        for suffix in ("ing", "ed", "es", "s"):
+            if len(stemmed) > len(suffix) + 3 and stemmed.endswith(suffix):
+                stemmed = stemmed[: -len(suffix)]
+                break
+        tokens.add(stemmed)
+    return tokens
 
 
 def _prompt(source: dict) -> str:

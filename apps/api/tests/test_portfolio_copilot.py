@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
@@ -13,6 +15,10 @@ from app.services.ai import AIService
 TENANT_ID = str(uuid4())
 USER_ID = str(uuid4())
 INITIATIVE_ID = str(uuid4())
+REVENUE_METRIC_ID = str(uuid4())
+GROSS_PROFIT_METRIC_ID = str(uuid4())
+PLAN_SCENARIO_ID = str(uuid4())
+ACTUAL_SCENARIO_ID = str(uuid4())
 
 
 @dataclass
@@ -179,16 +185,63 @@ def _seed_tables() -> dict[str, list[dict]]:
         ],
         "kpis": [],
         "kpi_entries": [],
-        "financial_entries": [
+        "financial_metric_definitions": [
+            {
+                "id": REVENUE_METRIC_ID,
+                "tenant_id": TENANT_ID,
+                "key": "tenant_revenue_uplift",
+                "semantic_role": "revenue_uplift",
+                "aggregation": "sum",
+                "is_active": True,
+            },
+            {
+                "id": GROSS_PROFIT_METRIC_ID,
+                "tenant_id": TENANT_ID,
+                "key": "tenant_gross_profit_uplift",
+                "semantic_role": "gross_profit_uplift",
+                "aggregation": "sum",
+                "is_active": True,
+            },
+        ],
+        "financial_scenarios": [
+            {
+                "id": PLAN_SCENARIO_ID,
+                "tenant_id": TENANT_ID,
+                "key": "plan_base",
+                "kind": "plan",
+                "is_primary": True,
+                "is_active": True,
+            },
+            {
+                "id": ACTUAL_SCENARIO_ID,
+                "tenant_id": TENANT_ID,
+                "key": "actual",
+                "kind": "actual",
+                "is_primary": False,
+                "is_active": True,
+            },
+        ],
+        "financial_metric_values": [
             {
                 "id": str(uuid4()),
                 "tenant_id": TENANT_ID,
                 "initiative_id": INITIATIVE_ID,
+                "metric_definition_id": GROSS_PROFIT_METRIC_ID,
+                "scenario_id": PLAN_SCENARIO_ID,
                 "year": 2026,
-                "quarter": 2,
-                "gm_uplift_base": "1000.0000",
-                "gm_uplift_actual": "200.0000",
-            }
+                "month": 6,
+                "value": "1000.0000",
+            },
+            {
+                "id": str(uuid4()),
+                "tenant_id": TENANT_ID,
+                "initiative_id": INITIATIVE_ID,
+                "metric_definition_id": GROSS_PROFIT_METRIC_ID,
+                "scenario_id": ACTUAL_SCENARIO_ID,
+                "year": 2026,
+                "month": 6,
+                "value": "200.0000",
+            },
         ],
         "financial_cost_lines": [
             {
@@ -270,6 +323,133 @@ async def test_copilot_drafts_and_confirms_initiative_write(
     assert confirmed["status"] == "confirmed"
     assert confirmed["result"]["name"] == name
     assert client.tables["ai_copilot_actions"][0]["status"] == "confirmed"
+
+
+@pytest.mark.asyncio
+async def test_copilot_confirmation_executes_only_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service, client = _service()
+    executions: list[str] = []
+
+    class FakeInitiativeService:
+        def __init__(self, *_args: object, **_kwargs: object) -> None:
+            pass
+
+        def create_initiative(self, data: object, _created_by: object) -> dict:
+            executions.append(data.name)
+            return {"id": str(uuid4()), "name": data.name}
+
+    monkeypatch.setattr(ai_module, "InitiativeService", FakeInitiativeService)
+    draft = await service.chat("Create a new initiative called Exactly Once")
+    action_id = draft["proposed_actions"][0]["id"]
+
+    service.confirm_action(action_id)
+    with pytest.raises(HTTPException) as exc:
+        service.confirm_action(action_id)
+
+    assert exc.value.status_code == 409
+    assert executions == ["Exactly Once"]
+    assert client.tables["ai_copilot_actions"][0]["status"] == "confirmed"
+
+
+@pytest.mark.asyncio
+async def test_copilot_rejection_cancels_without_execution(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service, client = _service()
+
+    class UnexpectedInitiativeService:
+        def __init__(self, *_args: object, **_kwargs: object) -> None:
+            raise AssertionError("A rejected action must not reach the initiative service")
+
+    monkeypatch.setattr(ai_module, "InitiativeService", UnexpectedInitiativeService)
+    draft = await service.chat("Create a new initiative called Reject Me")
+    action_id = draft["proposed_actions"][0]["id"]
+
+    cancelled = service.cancel_action(action_id)
+
+    assert cancelled["status"] == "cancelled"
+    assert cancelled["result"] is None
+    assert client.tables["ai_copilot_actions"][0]["status"] == "cancelled"
+    with pytest.raises(HTTPException) as exc:
+        service.confirm_action(action_id)
+    assert exc.value.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_copilot_execution_failure_is_audited(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service, client = _service()
+
+    class FailingInitiativeService:
+        def __init__(self, *_args: object, **_kwargs: object) -> None:
+            pass
+
+        def create_initiative(self, _data: object, _created_by: object) -> dict:
+            raise RuntimeError("sensitive downstream detail")
+
+    monkeypatch.setattr(ai_module, "InitiativeService", FailingInitiativeService)
+    draft = await service.chat("Create a new initiative called Failure Audit")
+    action_id = draft["proposed_actions"][0]["id"]
+
+    with pytest.raises(RuntimeError):
+        service.confirm_action(action_id)
+
+    row = client.tables["ai_copilot_actions"][0]
+    assert row["status"] == "failed"
+    assert row["result"] == {"reason": "execution_failed", "error_type": "RuntimeError"}
+    assert "sensitive downstream detail" not in str(row["result"])
+
+
+@pytest.mark.asyncio
+async def test_copilot_action_is_hidden_from_another_tenant_and_user() -> None:
+    service, client = _service()
+    draft = await service.chat("Create a new initiative called Tenant Bound")
+    action_id = draft["proposed_actions"][0]["id"]
+    other_user = CurrentUser(
+        id=uuid4(),
+        tenant_id=uuid4(),
+        role="transformation_office",
+    )
+    other_service = AIService(client, other_user, client)
+
+    with pytest.raises(HTTPException) as exc:
+        other_service.cancel_action(action_id)
+
+    assert exc.value.status_code == 404
+    assert client.tables["ai_copilot_actions"][0]["status"] == "draft"
+
+
+@pytest.mark.asyncio
+async def test_copilot_expired_action_cannot_execute() -> None:
+    service, client = _service()
+    draft = await service.chat("Create a new initiative called Expired Draft")
+    action_id = draft["proposed_actions"][0]["id"]
+    client.tables["ai_copilot_actions"][0]["expires_at"] = (
+        datetime.now(UTC) - timedelta(minutes=1)
+    ).isoformat()
+
+    with pytest.raises(HTTPException) as exc:
+        service.confirm_action(action_id)
+
+    assert exc.value.status_code == 410
+    assert client.tables["ai_copilot_actions"][0]["status"] == "expired"
+
+
+def test_copilot_ledger_migration_denies_browser_writes() -> None:
+    migration = (
+        Path(__file__).resolve().parents[3]
+        / "supabase/migrations/20260531000001_ai_copilot_actions.sql"
+    ).read_text(encoding="utf-8")
+
+    assert 'CREATE POLICY "copilot_actions_select"' in migration
+    assert "tenant_id = current_tenant_id()" in migration
+    assert "user_id = auth.uid()" in migration
+    assert 'CREATE POLICY "copilot_actions_insert"' not in migration
+    assert 'CREATE POLICY "copilot_actions_update"' not in migration
+    assert "backend service-role client" in migration
 
 
 @pytest.mark.asyncio

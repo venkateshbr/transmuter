@@ -19,6 +19,7 @@ from uuid import UUID
 from fastapi import HTTPException, status
 from supabase import Client
 
+from app.domain.financial_semantics import FinancialSemanticConfigurationError
 from app.domain.financials import (
     AnnualBaselineMetricValueRow,
     BankablePlanResponse,
@@ -166,7 +167,7 @@ def _pct(val: object) -> str:
     return format(_dec(val).quantize(Decimal("0.0001")), "f")
 
 
-# Fields that exist on financial_entries for the new uplift model
+# Compatibility grid fields projected from semantic clean-model metric values.
 _ENTRY_FIELDS = [
     "revenue_uplift_base",
     "revenue_uplift_high",
@@ -564,7 +565,13 @@ class FinancialService:
             db_rows.append(row)
 
         if db_rows:
-            self._repo.upsert_entries_batch(initiative_id, db_rows)
+            try:
+                self._repo.upsert_entries_batch(initiative_id, db_rows)
+            except FinancialSemanticConfigurationError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=str(exc),
+                ) from exc
 
         # Process cost lines if present
         if data.cost_lines:

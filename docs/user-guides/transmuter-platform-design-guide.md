@@ -1,6 +1,6 @@
 # Transmuter Platform Design and Traceability Guide
 
-Last reviewed: 2026-08-09
+Last reviewed: 2026-08-10
 
 This is the comprehensive implementation-facing guide for Transmuter platform
 administrators, product owners, architects, developers, testers, and support
@@ -482,16 +482,37 @@ sent only through the governed workflow.
 
 | Trace | Implementation |
 |---|---|
-| UI | Admin Microsoft 365 tab and meeting/session scheduling controls |
-| API | integration status; OAuth start/callback/disconnect; meeting/session external-event creation; transcript sync |
-| Logic | `MeetingIntegrationService`, `MeetingIntegrationRepository`, `MicrosoftGraphMeetingProvider`; PKCE/state/browser binding, deployment fingerprint, encrypted tokens, generation checks, Graph scope validation |
-| Data | `integration_connections`, `integration_oauth_states`, `meeting_external_events` |
+| UI | Admin Microsoft 365 tab with platform readiness, tenant-owned Entra Directory ID, connection/consent state and next action; meeting/session scheduling controls |
+| API | integration status; readiness; tenant configuration PUT; OAuth start/callback/disconnect; meeting/session external-event creation; transcript sync |
+| Logic | `MeetingIntegrationService`, `MeetingIntegrationRepository`, `MicrosoftGraphMeetingProvider`; platform-managed multitenant app credential; tenant-specific authority; PKCE/state/browser binding; deployment+directory fingerprint; encrypted tokens; generation and Graph-scope validation |
+| Data | `microsoft_graph_tenant_configs`, `integration_connections`, `integration_oauth_states`, `meeting_external_events` |
 | External | Microsoft Entra OAuth and Graph calendar/online meeting/transcript APIs |
 
 Connector failure degrades only integration actions. Local meetings, agendas,
 artifacts, minutes, and actions continue. Disconnect/delete removes Transmuter
 tokens and mappings but does not claim to remove provider-retained calendar or
 compliance records.
+
+The Microsoft application/client credential belongs to the Transmuter
+environment and remains in its secret store. Callback and scopes are derived or
+code-owned. Each customer tenant configures only its Entra Directory ID; the
+verified directory, organizer, actual granted scopes, consent context and
+encrypted tokens remain tenant-scoped. Directory changes require disconnect and
+fresh consent.
+
+The shipped connector mode and the deferred enterprise option are deliberately
+separate:
+
+| Mode | Application ownership | Tenant isolation | Product status |
+|---|---|---|---|
+| Transmuter managed | One multitenant application/client credential per Transmuter environment | Customer-specific Directory ID, service principal, consent, authority, organizer, grants, OAuth state and encrypted tokens | Implemented and accepted in development |
+| Customer managed (BYOA) | Separate customer-owned application registration and credential | All of the above plus a tenant-specific application identity and credential lifecycle | Not implemented; requirements tracked in GitHub #546 |
+
+BYOA must be implemented as a distinct fail-closed connector mode. It requires
+a managed secret vault, write-only credential onboarding, safe metadata and
+expiry reporting, atomic rotation, app/tenant validation, fresh consent and no
+fallback or token reuse between application registrations. A client secret must
+never be added to `microsoft_graph_tenant_configs` or exposed by readiness.
 
 ## 13. AI architecture
 
@@ -506,8 +527,8 @@ business record is not changed until the same authorized user confirms it.
 Audit, confidence, latency, review, and correction evidence uses
 `agent_audit_log`, `agent_metrics`, and `agent_corrections`.
 
-At this review, the `ai_copilot_actions` migration exists in source but that
-table is absent from both deployed application schemas. The service treats a
+The `ai_copilot_actions` migration is now applied to development and remains
+intentionally absent from production pending an explicit promotion. The service treats a
 missing ledger as an optional-schema failure and does not let it block ordinary
 portfolio use, but durable AI write drafts require that migration to be applied.
 
@@ -673,6 +694,7 @@ included in dynamic platform deletion preview.
 | `meeting_artifacts` | Decision/action/risk/update evidence and record links |
 | `meeting_notes_workflow_runs` | Transcript-to-artifact review workflow |
 | `meeting_external_events` | Provider event/online meeting mapping and sync state |
+| `microsoft_graph_tenant_configs` | Tenant-owned Entra Directory ID and configuration actor/timestamps; no client credential or token |
 | `integration_connections` | Encrypted tenant connector credentials and environment fingerprint |
 | `integration_oauth_states` | Expiring PKCE/state/browser-bound OAuth transaction |
 
@@ -795,9 +817,10 @@ For a feature change, review these downstream consumers:
   policies; local connector/subscription deletion is not a provider erasure API.
 - Cross-system Auth cleanup cannot be transactionally atomic with PostgreSQL and
   is therefore explicitly reported.
-- `ai_copilot_actions` is declared canonically and used by the AI service but is
-  missing from both deployed schemas at this review; apply and validate its
-  migration before accepting durable AI write-draft behavior (issue #514).
+- `ai_copilot_actions` is declared canonically and the functional-remediation
+  branch implements atomic confirm, cancel, failure, and exactly-once behavior.
+  Development acceptance still requires the canonical migration and real
+  tenant/RLS verification before the branch is promoted.
 - Historical implementation plans remain useful evidence but do not override
   current routes, code, this guide, `ARCHITECTURE.md`, or `CODEX_CONTEXT.md`.
 
@@ -818,3 +841,14 @@ boundaries, database tables, roles, integrations, deployment topology, or guide
 publication changes. A review must use source inventory and real rendered-guide
 tests; changing the reviewed date without checking the implementation is not a
 valid update.
+
+## 23. August 2026 functional trace additions
+
+| Business feature | User interface | Backend/API | Database and rule |
+|---|---|---|---|
+| Confirm or reject Copilot proposal | Global assistant and PMO AI Insights proposed-action cards | `POST /ai/actions/{id}/confirm`; `POST /ai/actions/{id}/cancel`; `AIService.confirm_action`, `cancel_action`, `_transition_draft` | `ai_copilot_actions`; service-role writes; tenant/user RLS reads; atomic `status = draft` compare-and-set prevents duplicate execution. |
+| Claim-grounded minutes | Meeting draft-minutes review | `meeting_minutes_agent._filter_ungrounded_model_items` before captured-record enrichment | Notes/transcript are segmented; unsafe instruction-like segments are ignored; critical facts, negation, and commitments must agree within one cited segment. |
+| Semantic financial projection | Operational/Financial Dashboards, Control Tower, initiative context, AI context, portfolio financial grid | domain `financial_semantics.project_financial_entries`; reporting services return decimal-string variances and status | `financial_metric_definitions.semantic_role`, `financial_metric_values`, `financial_scenarios`; duplicate active roles fail; missing required roles are returned as configuration warnings; no active query targets removed `financial_entries`. |
+| Pipeline scale/archive controls | `/initiatives/pipeline` | `GET /initiatives` filters/sort/page; archive/restore endpoints | Tenant query uses primary sort plus ascending `id`; archive is reversible, audited, capability checked, and excluded by default. |
+| Accessible dashboard layout | Operational and Financial dashboard Customize layout | dashboard layout facade/service and existing layout APIs | Persisted tenant/user breakpoint layouts; keyboard/touch controls mirror drag, and live-region messages announce order/size. |
+| Resilient Roadmap Explorer | `/progress/roadmap` Gantt, mobile list, accessible register, milestone dialog | `GET /portfolio/roadmap` and client-side safe visualization | Valid schedule ranges plot as bars, one-date milestones as points; missing dates, invalid ranges, unresolved links, and cycles produce explicit states without hiding valid milestones. |

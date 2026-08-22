@@ -461,6 +461,11 @@ Route: `/financials/investments-payback`
 
 ### Controls and cards
 
+The context strip identifies **Governed financial metric values** as the source,
+then shows scenario, selected/latest value year, tenant reporting currency, and
+the time the API result was loaded. These fields must accompany a screenshot or
+quoted total so another user can reproduce it.
+
 - **Value Year:** run-rate year used for value.
 - **Scenario:** Plan Base, Plan High, or Actual.
 - **One-off Investment:** cumulative non-recurring investment through the value
@@ -476,6 +481,13 @@ and `3.6 months` portfolio payback.
 The ranking table identifies initiatives with immediate payback, a calculated
 payback period, or payback not reached. A short payback does not replace
 delivery, risk, or benefit-evidence review.
+
+State example: while FY2028 Plan Base is loading, summary cards and the ranking
+are withheld. If the API fails, the page says **Payback data unavailable** and
+offers **Retry**; it does not translate failure into `$0`. Only a successful
+response with no rows shows **No investment or run-rate value data is
+available**. This distinction prevents an outage from being reported as a true
+zero-value portfolio.
 
 ---
 

@@ -1,6 +1,6 @@
 # Codex Context - Transmuter
 
-Last updated: 2026-08-09
+Last updated: 2026-08-10
 
 This file captures durable working context for future Codex sessions. It supplements
 `AGENTS.md`, `docs/team/SDLC_PROTOCOL.md`, and `team/DESIGN_SYSTEM.md`; it does not
@@ -10,7 +10,8 @@ replace them.
 
 - First release snapshot is committed as `3ab8dcb` and tagged `v0.1.0`.
 - Dashboard value matrix work is committed after the release tag as `9015e86`.
-- Latest release tag is `v1.1.0` at commit `3627311`.
+- Latest release tag is `v1.4.0` at commit `32a123a`. It is the clean baseline
+  created before tenant-native Microsoft consent issue `#536` and PR `#545`.
 - Pre-dashboard-reorganization baseline is tagged and published as `v1.2.0` at
   commit `37f09dac88262478ec20217ee60a7abc052e0c38`. Dashboard improvements are
   developed on `feat/462-dashboard-improvements` under umbrella issue `#462`.
@@ -23,8 +24,10 @@ replace them.
   and web image `transmuter-web:hostinger`.
 - Hostinger dev Docker project uses API image `transmuter-api:hostinger-dev`
   and web image `transmuter-web:hostinger-dev`.
-- Current deployed application commit is `ad06adc` in dev and `4860a8a` in
-  production. Dev includes the Dashboard/Operations reorganization, the
+- Current accepted application head is `f2ce537` in development and
+  `4860a8a` in production. Development is the only environment authorized for
+  issue `#536`; production must remain unchanged until the founder explicitly
+  requests promotion. Dev includes the Dashboard/Operations reorganization, the
   dependency-aware Roadmap Explorer Gantt, the three-discipline operating
   navigation, dependency-aware financial metric deletion, and the tenant-owned
   `financial-v2` starter metric catalogue. Dev now also limits the consolidated
@@ -40,6 +43,41 @@ replace them.
   sequential strategic-parameter persistence fix from issue `#422`, plus the
   earlier Microsoft Graph isolation controls. Production promotion completed
   on `2026-07-16` after the two required migrations were applied offline.
+- Tenant-native Microsoft 365 consent is deployed and accepted in development
+  under issue `#536` / PR `#545`. The multitenant SaaS application ID and secret
+  remain protected environment configuration; each Transmuter tenant now owns
+  its canonical Entra Directory ID in RLS-controlled storage and authorizes its
+  own organizer. The callback derives from `APP_PUBLIC_URL` and the exact seven
+  delegated scopes are code-owned. Real dev acceptance passed canonical-ID
+  validation, tenant-admin configuration, PMO denial, second-tenant isolation,
+  PKCE/form-post tenant authority, Admin UI, and WCAG checks. Migration
+  `20260810000001_tenant_native_microsoft_graph.sql` is applied only to
+  `transmuter_dev`; production is unchanged.
+- Customer-managed Microsoft Entra application credentials (BYOA) are a
+  deferred enterprise connector mode under issue `#546`. Current testing must
+  use the shipped Transmuter-managed multitenant application: common client
+  credential per environment, with tenant-specific Directory ID, local service
+  principal/consent, authority, organizer, grants and encrypted tokens.
+- Microsoft connector documentation reconciliation PR `#547` is deployed in
+  the development API image `transmuter-api:hostinger-dev-74bc297`. Hostinger
+  action `108606517` retained the prior image, so the API-only VPS fallback was
+  used without restarting web or Hermes and without changing schema/data.
+  Deployed guide hashes and real Platform Admin/tenant-denial browser acceptance
+  passed. The repository-root ignored platform-admin password fixture is stale;
+  do not treat it as a product login failure or rotate an account merely to make
+  local automation pass.
+- Functional remediation is deployed to development under PR `#525`. The
+  `ai_copilot_actions` migration is applied only to `transmuter_dev`; the API
+  now supports tenant-scoped cancellation and atomic, exactly-once confirmation.
+  Active finance paths project from the clean metric-value model without
+  querying removed `financial_entries`, required semantic-role gaps are visible,
+  Control Tower arithmetic is backend authoritative, meeting-minutes claims are
+  grounded to safe transcript segments, pipeline ordering/pagination/archive
+  states are deterministic, and dashboard/Roadmap interactions expose explicit
+  accessible state. Public real API and browser acceptance passed. The normal
+  Hostinger Docker Manager retained stale source-built images, so the exact
+  pushed commit was rebuilt through the documented VPS-local fallback while
+  preserving the dev environment and volumes. Production was not touched.
 - The platform-admin-only guide release is deployed at `168cb61`. Hostinger
   Docker API actions `108439584`, `108439649`, `108439697`, and `108440837`
   reported success but retained the existing source-built containers. The
@@ -72,6 +110,18 @@ replace them.
   commits while updating rotated database references. The production code
   deploy action for exact merge `4860a8a` was `104398414` and the reviewed
   Graph-scope correction action was `104398440`.
+- Residual functional hardening is deployed to development under issue `#526`
+  and PR `#535`. It provides a secret-free Microsoft readiness API/Admin panel,
+  honest payback loading/error/empty states with reporting provenance, and a
+  protected real development axe/Playwright keyboard gate. Real acceptance
+  passed on the seeded five-tenant ACME administrator: Dashboard, Roadmap,
+  pipeline, payback, and Admin scans had zero configured WCAG violations,
+  keyboard assertions passed, the API returned 7 exact Microsoft scopes and 11
+  governed payback rows, and a real viewer received `403`. Microsoft remains
+  disconnected pending external Entra registration/organizer consent. Hostinger
+  action `108592691` retained stale images, so the VPS-local fallback rebuilt
+  uniquely tagged dev images while preserving environment, volumes, Hermes,
+  and schema. No migration or production action occurred.
 - Hostinger VPS / domain context:
   - Primary domain owned for the VPS: `ishirock.tech`.
   - VPS hostname: `srv1695814.hstgr.cloud`.

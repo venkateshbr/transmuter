@@ -53,6 +53,7 @@ from app.domain.executive_control import (
     ValueRealizationNoteCreate,
     ValueRealizationNoteItem,
 )
+from app.domain.financial_semantics import missing_semantic_roles
 from app.domain.fiscal_calendar import FiscalCalendar
 from app.repositories.executive_control import ExecutiveControlRepository
 
@@ -580,6 +581,10 @@ class ExecutiveControlService:
             ]
         dependencies = self.list_dependencies(current_user, filters=filters).rollups
         value_bridge = self._value_bridge(entries, costs, allocations)
+        missing_roles = missing_semantic_roles(
+            self._repo.list_metric_definitions(),
+            {"gross_profit_uplift", "revenue_uplift"},
+        )
         attention = self._needs_attention(initiatives, entries, allocations, dependencies)
         rows = self._initiative_report_rows(initiatives, entries, costs, allocations)
         summary = {
@@ -608,6 +613,10 @@ class ExecutiveControlService:
             dependency_risk=dependencies,
             needs_attention=attention[:20],
             initiatives=rows,
+            financial_configuration_errors=[
+                f"Required financial semantic role is not configured: {role}."
+                for role in missing_roles
+            ],
         )
 
     def _allocation_preview(
@@ -1654,19 +1663,55 @@ class ExecutiveControlService:
         allocated_actual = sum(
             (_dec(row.get("allocated_actual")) for row in allocations), Decimal("0")
         )
+        total_costs_plan = direct_plan + allocated_plan
+        total_costs_actual = direct_actual + allocated_actual
+        net_before_plan = benefits_plan - direct_plan
+        net_before_actual = benefits_actual - direct_actual
+        net_after_plan = benefits_plan - total_costs_plan
+        net_after_actual = benefits_actual - total_costs_actual
+
+        def variance_status(value: Decimal, *, increase_good: bool) -> str:
+            if value == 0:
+                return "neutral"
+            favorable = value > 0 if increase_good else value < 0
+            return "favorable" if favorable else "adverse"
+
         return {
             "benefits_plan": _money(benefits_plan),
             "benefits_actual": _money(benefits_actual),
+            "benefits_variance": _money(benefits_actual - benefits_plan),
+            "benefits_variance_status": variance_status(
+                benefits_actual - benefits_plan, increase_good=True
+            ),
             "direct_costs_plan": _money(direct_plan),
             "direct_costs_actual": _money(direct_actual),
+            "direct_costs_variance": _money(direct_actual - direct_plan),
+            "direct_costs_variance_status": variance_status(
+                direct_actual - direct_plan, increase_good=False
+            ),
             "allocated_costs_plan": _money(allocated_plan),
             "allocated_costs_actual": _money(allocated_actual),
-            "total_burdened_costs_plan": _money(direct_plan + allocated_plan),
-            "total_burdened_costs_actual": _money(direct_actual + allocated_actual),
-            "net_before_allocation_plan": _money(benefits_plan - direct_plan),
-            "net_after_allocation_plan": _money(benefits_plan - direct_plan - allocated_plan),
-            "net_after_allocation_actual": _money(
-                benefits_actual - direct_actual - allocated_actual
+            "allocated_costs_variance": _money(allocated_actual - allocated_plan),
+            "allocated_costs_variance_status": variance_status(
+                allocated_actual - allocated_plan, increase_good=False
+            ),
+            "total_burdened_costs_plan": _money(total_costs_plan),
+            "total_burdened_costs_actual": _money(total_costs_actual),
+            "total_burdened_costs_variance": _money(total_costs_actual - total_costs_plan),
+            "total_burdened_costs_variance_status": variance_status(
+                total_costs_actual - total_costs_plan, increase_good=False
+            ),
+            "net_before_allocation_plan": _money(net_before_plan),
+            "net_before_allocation_actual": _money(net_before_actual),
+            "net_before_allocation_variance": _money(net_before_actual - net_before_plan),
+            "net_before_allocation_variance_status": variance_status(
+                net_before_actual - net_before_plan, increase_good=True
+            ),
+            "net_after_allocation_plan": _money(net_after_plan),
+            "net_after_allocation_actual": _money(net_after_actual),
+            "net_after_allocation_variance": _money(net_after_actual - net_after_plan),
+            "net_after_allocation_variance_status": variance_status(
+                net_after_actual - net_after_plan, increase_good=True
             ),
         }
 

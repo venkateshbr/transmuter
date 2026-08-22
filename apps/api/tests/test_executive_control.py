@@ -469,6 +469,12 @@ def test_management_report_reconciles_allocated_costs() -> None:
     assert report.value_bridge["direct_costs_plan"] == "10.0000"
     assert report.value_bridge["allocated_costs_plan"] == "400.0000"
     assert report.value_bridge["net_after_allocation_plan"] == "-10.0000"
+    assert report.value_bridge["benefits_variance"] == "-320.0000"
+    assert report.value_bridge["benefits_variance_status"] == "adverse"
+    assert report.value_bridge["direct_costs_variance"] == "-10.0000"
+    assert report.value_bridge["direct_costs_variance_status"] == "favorable"
+    assert report.value_bridge["net_after_allocation_variance"] == "-210.0000"
+    assert report.value_bridge["net_after_allocation_variance_status"] == "adverse"
     assert report.dependency_risk.critical_path_risk == 1
 
     default_year_report = service.management_report(user, ReportFilterParams())

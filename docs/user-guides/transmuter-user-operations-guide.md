@@ -214,6 +214,53 @@ Operational and Financial dashboards are read-only decision surfaces with filter
 
 Use the assistant for questions such as “Show at-risk initiatives” or “Summarize the portfolio.” Review cited sources and open the underlying records before acting. AI output is advisory; it must not replace evidence, approval, or human review. AI Insights under PMO may be available based on role and configuration.
 
+For a write request, Copilot presents a proposed-action card. Read the target,
+amount/date, and description before choosing:
+
+- **Confirm action** executes the normal permission-checked operation once.
+- **Reject** cancels the proposal and writes nothing to the operational record.
+
+Example: ask “Add a high-priority risk called Supplier evidence delay to
+ACC-101.” Confirm only after checking that ACC-101 is the intended initiative.
+To test the workflow without changing ACC-101, choose **Reject** and verify the
+assistant says no changes were made. An expired, already confirmed, or already
+rejected card cannot be reused.
+
+AI-produced meeting minutes retain model-created decisions and actions only
+when a cited phrase and the claim's critical facts—such as owner, amount, date,
+priority, status, negation, or approval—are supported by one notes/transcript
+segment. Captured action-centre records remain authoritative. Always review the
+draft before completing the meeting; unsupported model text is omitted rather
+than converted into an operational commitment.
+
+### 9.1 Initiative pipeline controls
+
+Use **Transformation Management → Initiative Pipeline** for master-data and
+archive work. Sort, direction, page, page size, archived inclusion, and filters
+are stored in the URL, so refresh and browser Back preserve the view. Equal
+sort values use a stable record order and do not move randomly between pages.
+
+Example: select **Last updated**, **Descending**, 25 rows, and **Include
+archived**. Archive a disposable initiative from its expanded row. The page
+announces completion and refreshes; use the same control to restore it. Only a
+role with initiative-management permission sees Archive/Restore. A load or
+archive failure leaves the selected filters/page intact and offers a retry.
+
+### 9.2 Roadmap schedule and dependencies
+
+Roadmap Explorer shows a bar when both dates form a range and a diamond when
+only one valid date is available. Select either the register row or timeline
+item to open the same milestone detail, then use **Open milestone details** for
+the operational record. Use **Trace dependency chain** to isolate connected
+work.
+
+If all matching milestones lack valid dates, Roadmap displays **Milestones need
+schedule dates** instead of a blank chart. Missing dependency endpoints,
+dependencies waiting for dates, and dependency cycles are shown as notices;
+unrelated valid milestones remain usable. On desktop, expand the accessible
+chronological register for the same dates and status without interpreting the
+chart.
+
 ## 10. Exports and board packs
 
 The Operational Dashboard can prepare an executive brief. The Financial Dashboard can export a board pack using the current filters and data basis. Verify the selected fiscal period, scenario, actuals toggle, and as-of date before distribution.

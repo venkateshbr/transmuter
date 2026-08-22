@@ -45,18 +45,21 @@ The comprehensive implementation trace is the platform-admin-only
   older statements are not rewritten simply because the current platform has
   advanced.
 
-## Open architecture drift found
+## Resolved development drift and remaining production delta
 
 The canonical migration `20260531000001_ai_copilot_actions.sql` defines the
 tenant-scoped durable ledger used by `AIService` for hashed, expiring,
-confirmation-gated write drafts. Read-only inspection on 2026-08-09 found the
-table absent from both deployed schemas (`transmuter_dev` has 82 base tables;
-the intentionally older `transmuter` production schema has 78). The service
-gracefully handles the optional-schema error, so core portfolio operation is not
-blocked, but durable AI write drafts cannot be accepted until the migration is
-applied and verified through real API/browser tests. This audit documents the
-gap; issue #513 does not authorize a production schema change.
-Follow-up is tracked in issue #514.
+confirmation-gated write drafts. Issue `#514` / PR `#525` applied and verified
+that migration only in `transmuter_dev`. Development now enforces an atomic
+`draft -> confirmed` claim before execution, terminal failure evidence,
+cancel-without-execution, tenant/actor scoping, expiry, and service-role-only
+ledger mutation. Real API acceptance proved cross-tenant denial and that a
+cancelled proposal cannot later execute.
+
+The intentionally older production schema remains unchanged and does not yet
+contain the table. This is an explicit environment delta, not permission to
+promote it: production migration and code deployment require a later founder
+instruction and a separate readiness review.
 
 ## Audit method
 

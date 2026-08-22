@@ -64,12 +64,6 @@ class Settings(BaseSettings):
     # Microsoft Graph (optional)
     microsoft_graph_client_id: str = ""
     microsoft_graph_client_secret: str = ""
-    microsoft_graph_tenant_id: str = ""
-    microsoft_graph_redirect_uri: str = ""
-    microsoft_graph_scopes: str = (
-        "openid profile offline_access User.Read Calendars.ReadWrite OnlineMeetings.Read "
-        "OnlineMeetingTranscript.Read.All"
-    )
 
     # Meeting provider feature flags
     recall_meeting_bot_enabled: bool = False

@@ -191,6 +191,7 @@ def test_configurable_financial_values_feed_dashboard_bridge_and_matrix() -> Non
         {
             "id": "metric-revenue",
             "key": "revenue_uplift",
+            "semantic_role": "revenue_uplift",
             "aggregation": "sum",
             "is_active": True,
             "is_benefit": True,
@@ -199,6 +200,7 @@ def test_configurable_financial_values_feed_dashboard_bridge_and_matrix() -> Non
         {
             "id": "metric-gm",
             "key": "gm_uplift",
+            "semantic_role": "gross_profit_uplift",
             "aggregation": "sum",
             "is_active": True,
             "is_benefit": True,
@@ -207,6 +209,7 @@ def test_configurable_financial_values_feed_dashboard_bridge_and_matrix() -> Non
         {
             "id": "metric-savings",
             "key": "opex_savings",
+            "semantic_role": "cost_savings",
             "aggregation": "sum",
             "is_active": True,
             "is_benefit": True,
@@ -215,6 +218,7 @@ def test_configurable_financial_values_feed_dashboard_bridge_and_matrix() -> Non
         {
             "id": "metric-formula",
             "key": "gm_pct",
+            "semantic_role": "target_gross_margin_pct",
             "aggregation": "formula",
             "is_active": True,
             "is_benefit": True,

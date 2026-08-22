@@ -36,6 +36,218 @@ Deployment note:
 
 ## Current Release Entries
 
+### 2026-08-10 - Tenant-native Microsoft 365 Consent
+
+Status: deployed and accepted in development; production excluded
+
+GitHub tracking:
+
+- Parent `#536`; requirements `#537`; architecture `#538`; design `#539`;
+  backend `#540`; frontend `#541`; Prahari `#542`; Aksha `#543`; Sthira `#544`.
+- Branch `feat/536-tenant-native-microsoft-consent`.
+- Clean pre-change release tag `v1.4.0` at `32a123a`.
+
+Scope:
+
+- Replace the environment-wide Entra Directory ID with a tenant-admin-managed,
+  tenant-scoped Directory ID.
+- Keep the multitenant SaaS application ID/credential environment-scoped, derive
+  the callback from `APP_PUBLIC_URL`, and own the exact permission set in code.
+- Add tenant-scoped configuration storage/RLS, safe backfill from verified
+  existing connections, locked/audited mutation, Admin configuration UX, and
+  real cross-tenant acceptance.
+- Apply `supabase/migrations/20260810000001_tenant_native_microsoft_graph.sql`
+  only to `transmuter_dev` during this release. Production requires a separate
+  explicit founder instruction.
+
+Development deployment:
+
+- Functional head `f2ce537` is running as uniquely tagged API/web images
+  `transmuter-api:hostinger-dev-f2ce537` and
+  `transmuter-web:hostinger-dev-f2ce537`; both containers and public
+  `/health`/`/api/health` checks passed.
+- Hostinger action `108598339` completed but retained stale source-built images.
+  The documented VPS-local fallback rebuilt the exact pushed source while
+  preserving `/docker/transmuter-dev/.env`, database/volumes, and the existing
+  Hermes container.
+- Schema job `transmuter-schema-dev-20260810101223` applied
+  `supabase/migrations/20260810000001_tenant_native_microsoft_graph.sql` to
+  `transmuter_dev`. The schema payload transport now uses gzip plus base64 so a
+  migration cannot exceed Hostinger's 8192-byte environment-value limit; the
+  remote job verifies the decompressed SHA-256 before applying SQL.
+
+Development acceptance:
+
+- Public dev validation and source SHA-256 checks passed for the API service,
+  Admin UI, consolidated administration guide, and schema-apply helper.
+- PostgreSQL catalog inspection confirmed RLS on
+  `microsoft_graph_tenant_configs`, tenant-scoped selection, no direct
+  `authenticated` table grant, and a security-definer mutation function with a
+  pinned `pg_catalog, transmuter_dev` search path executable only by
+  `service_role`.
+- Real browser/API acceptance in
+  `apps/web/e2e/microsoft-tenant-configuration-dev.spec.mjs` passed: canonical
+  Directory ID validation, tenant-admin save/read, PMO denial, second-tenant
+  isolation, secret-free readiness, tenant-specific OAuth authority, PKCE,
+  `form_post`, exact seven delegated scopes, Admin rendering, and zero automated
+  WCAG violations or HTTP 5xx.
+- The configuration table contains one canonical tenant-owned development row;
+  the configuration mutation produced matching audited create/update events.
+  No Microsoft organizer consent or Graph call was performed, so live organizer
+  consent/invite/transcript acceptance remains external follow-up.
+- Canonical administration, design, onboarding and environment references now
+  distinguish the shared environment application credential from tenant-owned
+  directory/service-principal/consent/token state, include the founder testing
+  checklist, and identify customer-managed applications (BYOA) as deferred
+  issue `#546` rather than a currently available Admin setting.
+- Documentation reconciliation was merged in PR `#547` at `74bc297`. Hostinger
+  action `108606517` accepted the commit but retained the prior image, so the
+  VPS-local fallback rebuilt only the development API as
+  `transmuter-api:hostinger-dev-74bc297`; web, Hermes, database, volumes and
+  environment were preserved. Public health, deployed guide SHA-256 equality,
+  all four Platform Admin guide pages, search/filter/deep links, dark/mobile
+  rendering and normal-tenant guide denial passed against the real dev app.
+  The ignored platform-admin password fixture was stale; the acceptance run used
+  a five-minute test token generated inside the running API without changing an
+  account or exposing the signing secret.
+- Angular `46/46` tests, production build, TypeScript, Prettier, focused backend
+  Microsoft integration tests, Ruff, mypy, migration drift/spec validation, and
+  all GitHub PR checks passed. The broad backend suite still has known
+  credential/rate-limit-dependent failures outside this feature and is not used
+  as evidence of a fully green offline suite.
+
+Production status:
+
+- Not deployed and not migrated. Promotion remains prohibited until the founder
+  gives an explicit production instruction.
+
+### 2026-08-10 - Residual Functional and Accessibility Hardening
+
+Status: deployed to development; API, security, keyboard, accessibility, and
+browser acceptance complete; production excluded pending explicit founder
+instruction
+
+GitHub tracking:
+
+- Parent `#526`; requirements `#527`; architecture `#528`; design `#529`;
+  backend `#530`; frontend `#531`; Prahari `#532`; Aksha `#533`; Sthira `#534`.
+- PR `#535` from `feat/526-residual-functional-hardening`.
+- Functional and accepted development head before this release-record update:
+  `cdca2da` (`aa30b30` backend/readiness, followed by accessibility corrections).
+
+Delivered scope:
+
+- Added tenant-admin-only `GET /meeting-integrations/microsoft/readiness` and an
+  Admin readiness panel showing only safe environment/schema, exact callback,
+  seven required scopes, connection state, safe error/reconnect reason, and next
+  action. It exposes no client/tenant IDs, secrets, tokens, OAuth state, PII, or
+  internal fingerprints.
+- Investments & Payback now separates loading, API failure/retry, successful
+  empty, and populated states and shows governed source, scenario, value year,
+  reporting currency, and load time.
+- Added official axe/Playwright WCAG automation and keyboard journeys for the
+  Operational Dashboard layout, Roadmap milestones, initiative pipeline,
+  payback, and Microsoft readiness. Corrected global secondary contrast,
+  dashboard/admin/payback status contrast, and pipeline nested-interactive and
+  priority contrast defects found by the real scan.
+- Added a protected manual `development-acceptance` workflow that fails closed
+  when exact-commit or real credentials are absent. Automated checks supplement
+  manual screen-reader, zoom/reflow, and usability review.
+
+Validation:
+
+- Focused Microsoft integration suite passed `62/62`; Ruff, format, and mypy
+  passed. Real API verified 7 exact scopes, 11 governed payback rows, and
+  tenant viewer denial (`403`).
+- Angular production build, TypeScript, `46/46` frontend tests, schema-spec, and
+  migration-drift checks passed. The representative real Playwright WCAG and
+  keyboard suite passed with zero violations, page exceptions, or HTTP 5xx.
+- A broad local backend run reached 629 passes but cannot be considered complete
+  because credential-dependent Supabase tests were unavailable and shared-test
+  login attempts rate-limited; real development checks above are the acceptance
+  authority for the touched journeys.
+
+Development deployment:
+
+- Hostinger action `108592691` accepted the pushed source but retained the old
+  `c2f54e9` images. The documented VPS-local fallback staged the pushed branch,
+  preserved `/docker/transmuter-dev/.env`, volumes, Hermes, and the external
+  `transmuter_dev` schema, then rebuilt uniquely tagged API/web images.
+- No SQL migration or tenant data mutation was required. Public development
+  health and exact source hashes passed. Microsoft is correctly reported as
+  disconnected until the external Entra registration/consent is completed.
+- Production code, schema, credentials, and consent were not touched.
+
+### 2026-08-09 - Functional Platform Remediation
+
+Status: deployed to development; source, schema, security, API, browser, and CI
+acceptance complete; production excluded pending explicit founder instruction
+
+GitHub tracking:
+
+- Parent issue `#516`; requirements `#520`; architecture `#518`; design `#517`;
+  backend `#519`; frontend `#523`; Prahari `#522`; Aksha `#524`; Sthira `#521`.
+- PR `#525` from `feat/516-functional-remediation`.
+- Clean pre-change release baseline `v1.3.0` at `66232af`.
+- Functional implementation `7776af4`; deployment corrections `e9ae42a`,
+  `b2fd3f4`, and `c2f54e9`.
+
+Delivered scope:
+
+- Added atomic exactly-once AI proposal confirmation, cancellation, durable
+  failure evidence, cross-tenant isolation, expiry, and UI Confirm/Reject
+  controls; grounded generated minutes at claim level against safe transcript
+  segments.
+- Retired active `financial_entries` probes, resolved reporting through unique
+  tenant semantic roles, projected compatibility output from clean metric
+  values, surfaced missing required roles, and moved authoritative Control Tower
+  variance/status calculations to backend Decimal strings.
+- Completed stable pipeline sorting/pagination/archive states, dashboard layout
+  announcements, and Roadmap scheduled/unscheduled/invalid/dependency/cycle
+  states without changing Initiative Portfolio behavior.
+- Updated the consolidated platform-admin guides and architecture/audit records.
+
+Validation:
+
+- Focused backend suite passed `166` tests; the final changed-file slice passed
+  `76` tests and the complete meeting-integration file passed `59` tests.
+  Ruff lint/format and mypy passed.
+- Frontend passed `45` tests across 12 files and its production build passed.
+- GitHub Actions run `31305731883` passed backend, frontend, secret scan,
+  workflow-spec, and agent-evaluation gates.
+- The wider local backend run passed `622` tests with `33` skips; remaining
+  errors/failures require unavailable external credentials or are unrelated
+  pre-existing harness failures, so it is not represented as a full-suite pass.
+- Real deployed API checks returned 11 dashboard initiatives, eight operational
+  widgets, 33 milestones, two disjoint stable pipeline pages, and 25 clean-model
+  export rows. AI cancel/confirm conflict and Northstar-to-ACME isolation passed;
+  exact disposable ledger rows were removed.
+- Real Playwright checks passed Operational/Financial dashboards, all four
+  operating navigation groups, dashboard resize announcement with cancelled
+  unsaved state, 33 Roadmap milestone controls and dependency detail panels,
+  pipeline keyboard expansion, and normal-user guide denial. Zero browser page
+  errors were observed. The ACME tenant's missing semantic-role warning was
+  correctly explicit.
+
+Development deployment:
+
+- Environment: `https://transmuter-dev.ishirock.tech`.
+- Applied only to `transmuter_dev`:
+  `supabase/migrations/20260531000001_ai_copilot_actions.sql` with SHA-256
+  `bcca06c2b479ff20a3b6b8e0f874d1d0f905f7fffb757e774e6fa2152d44a817`.
+- Schema job `transmuter-schema-dev-20260809171028` passed. Hostinger Docker
+  actions `108504254`, `108505910`, and `108506017` reported success while
+  retaining stale private-source images. The documented exact-source fallback
+  action `108506352` verified the commit-pinned archive and file checksums,
+  rebuilt only `/docker/transmuter-dev`, preserved the environment and volumes,
+  and passed public health/OpenAPI validation. The temporary deployment project
+  was deleted afterward.
+
+Production validation:
+
+- Not run. Production code and schema remain unchanged. Do not promote without
+  an explicit founder instruction.
+
 ### 2026-08-09 - Platform Design and Traceability Guide
 
 Status: deployed to development; source, API, UI, security, and real browser

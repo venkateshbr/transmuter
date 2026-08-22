@@ -6,12 +6,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from supabase import Client
 
 from app.core.auth import CurrentUser, get_current_user
 from app.core.config import settings
 from app.core.database import get_supabase_admin, get_supabase_request_client
+from app.core.microsoft_graph import MicrosoftGraphConfigurationError
 from app.core.rbac import assert_can_manage_tenant_setup, assert_can_view_portfolio
 from app.services.meeting_integrations import (
     OAUTH_BINDING_COOKIE_MAX_AGE_SECONDS,
@@ -50,6 +51,28 @@ class OAuthStartResponse(BaseModel):
     detail: str | None = None
 
 
+class MicrosoftReadinessResponse(BaseModel):
+    provider: str
+    configured: bool
+    platform_configured: bool
+    tenant_directory_configured: bool
+    tenant_directory_id: str | None
+    environment: str
+    deployment_schema: str
+    expected_redirect_uri: str | None
+    required_scopes: list[str]
+    connection_status: str
+    connected: bool
+    consent_required: bool
+    reconnect_reason: str | None
+    configuration_error_code: str | None
+    next_action: str
+
+
+class MicrosoftTenantConfigurationRequest(BaseModel):
+    directory_tenant_id: str = Field(min_length=36, max_length=36)
+
+
 @router.get("")
 async def list_meeting_integrations(
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -75,6 +98,36 @@ async def start_microsoft_oauth(
         configured=result.configured,
         detail=result.detail,
     )
+
+
+@router.get("/microsoft/readiness", response_model=MicrosoftReadinessResponse)
+async def microsoft_readiness(
+    current_user: Annotated[CurrentUser, Depends(get_current_user)],
+    client: Annotated[Client, Depends(get_supabase_request_client)],
+) -> MicrosoftReadinessResponse:
+    assert_can_manage_tenant_setup(current_user)
+    readiness = MeetingIntegrationService(client, current_user.tenant_id).microsoft_readiness()
+    return MicrosoftReadinessResponse.model_validate(readiness)
+
+
+@router.put("/microsoft/configuration", response_model=MicrosoftReadinessResponse)
+async def configure_microsoft_tenant(
+    payload: MicrosoftTenantConfigurationRequest,
+    current_user: Annotated[CurrentUser, Depends(get_current_user)],
+) -> MicrosoftReadinessResponse:
+    assert_can_manage_tenant_setup(current_user)
+    try:
+        readiness = MeetingIntegrationService(
+            get_supabase_admin(), current_user.tenant_id
+        ).configure_microsoft_tenant(current_user, payload.directory_tenant_id)
+    except MicrosoftGraphConfigurationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Enter a canonical Microsoft Entra Directory (tenant) ID.",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return MicrosoftReadinessResponse.model_validate(readiness)
 
 
 @router.post("/microsoft/oauth/callback")

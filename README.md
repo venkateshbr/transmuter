@@ -32,8 +32,11 @@ Create `.env` in the repository root from the example file:
 cp .env.example .env
 ```
 
-Fill in the Supabase, JWT, OpenRouter/Langfuse, Stripe, and payment settings for
-your environment. Do not commit `.env`; it contains secrets.
+Fill in the Supabase, JWT, OpenRouter/Langfuse and Stripe settings for your
+environment. When enabling Microsoft 365, add the environment's
+Transmuter-managed application/client credential; customer Directory IDs are
+entered later in tenant Admin and do not belong in `.env`. Do not commit `.env`;
+it contains secrets.
 
 For the complete environment variable reference, requiredness, and pre-run
 checklist, see [docs/team/ENVIRONMENT_CONFIGURATION.md](docs/team/ENVIRONMENT_CONFIGURATION.md).

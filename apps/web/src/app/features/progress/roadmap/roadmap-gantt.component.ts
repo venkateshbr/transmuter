@@ -264,7 +264,7 @@ export class RoadmapGanttComponent implements AfterViewInit, OnChanges {
 
   private rebuild(): void {
     const scheduled = this.milestones
-      .filter(item => !!(item.planned_start || item.planned_end))
+      .filter(item => this.validSchedule(item))
       .sort((a, b) => {
         const workstream = (a.workstream_name || '').localeCompare(b.workstream_name || '');
         if (workstream) return workstream;
@@ -451,6 +451,15 @@ export class RoadmapGanttComponent implements AfterViewInit, OnChanges {
   }
 
   private dateMs(value: string): number { return Date.parse(`${value}T00:00:00Z`); }
+
+  private validSchedule(item: RoadmapMilestone): boolean {
+    const anchor = item.planned_start || item.planned_end;
+    if (!anchor || !Number.isFinite(this.dateMs(anchor))) return false;
+    if (item.planned_start && item.planned_end) {
+      return this.dateMs(item.planned_end) >= this.dateMs(item.planned_start);
+    }
+    return true;
+  }
 
   private shortDate(value: string): string {
     if (!value) return 'Date not set';

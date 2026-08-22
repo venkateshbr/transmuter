@@ -108,6 +108,13 @@ Links to detailed investment/payback analysis. It compares investment timing wit
 
 Simplified ACC-101 example: $300,000 one-time investment and $140,000 monthly net benefit after go-live crosses payback during the third realized month. The real view uses configured periods and all applicable costs/benefits.
 
+The drill-through always identifies its governed source, scenario, value year,
+reporting currency, and load time. Loading, request failure, and a successful
+zero-row result are deliberately different states: retry an error; do not report
+the fallback zeros that older screens could imply. A successful empty result
+means the selected governed metric population genuinely has no investment or
+run-rate rows.
+
 ### 4.4 Value waterline — required, wide
 
 Shows locked target context and links to target-lock operations. Above-waterline value is bankable/implemented according to configured stage rules; below-waterline value is pipeline. A lock is a governed snapshot, not a live forecast.
@@ -199,3 +206,42 @@ To reconcile, filter to ACC-101's workstream/year, open the contributing initiat
 5. Assign actions or complete approvals in Operations.
 6. Save a personal layout only for presentation preference; publish role defaults deliberately.
 7. Export only after the view is reproducible.
+
+## 10. Layout controls and state messages
+
+Choose **Customize layout** to reorder, resize, hide, or restore optional
+widgets. Mouse users may drag; keyboard and touch users use **Move earlier**,
+**Move later**, **Resize**, and **Hide**. Each move/resize announces the new
+position or width to assistive technology. Required widgets stay visible.
+**Cancel** restores the pre-edit snapshot, **Reset** removes the personal
+override, and **Save my layout** persists the selected breakpoint layout.
+Authorized administrators may publish a role default.
+
+Example: move **Decision queue** ahead of **KPI pulse**, resize it to wide, hide
+an optional supporting chart, and save. Refresh the page to verify the same
+order. Choose Reset to return to the role/system layout; restoring the hidden
+chart announces its new position.
+
+The product distinguishes these states:
+
+| State | Meaning and response |
+|---|---|
+| Loading | Data is still being requested; wait for completion. |
+| Portfolio empty | No records exist for the role; create/assign work in Operations if authorized. |
+| Filtered empty | Records exist but no row matches; clear or change filters. |
+| Configuration warning | A required financial semantic role is missing; an administrator reviews Financial Configuration. Non-financial widgets remain usable. |
+| Request failure | Existing data could not be retrieved; retry. Filters and page state are preserved where relevant. |
+| Dependency notice | Some Roadmap links cannot be drawn or form a cycle; valid unrelated milestones remain visible. |
+
+## 11. Authoritative variance example
+
+Control Tower variances are calculated by the backend with decimal arithmetic
+and returned as four-decimal strings. The browser formats these values; it does
+not recompute them.
+
+For ACC-101, if benefits plan is `$1,800,000.0000` and actual is
+`$1,650,000.0000`, the API returns benefits variance `-150000.0000` and status
+`adverse`. If burdened cost plan is `$420,000.0000` and actual is
+`$400,000.0000`, the API returns cost variance `-20000.0000` and status
+`favorable`, because lower cost is good. This direction-aware status avoids the
+incorrect rule that every positive number is favorable.

@@ -29,6 +29,41 @@ class MeetingIntegrationRepository:
         )
         return list(result.data or [])
 
+    def get_microsoft_tenant_config(self) -> dict[str, Any] | None:
+        result = (
+            self._client.table("microsoft_graph_tenant_configs")
+            .select(
+                "tenant_id,provider,entra_tenant_id,configured_by_user_id,created_at,updated_at"
+            )
+            .eq("tenant_id", self._tenant_id)
+            .eq("provider", MICROSOFT_GRAPH_PROVIDER)
+            .maybe_single()
+            .execute()
+        )
+        if not result or not result.data:
+            return None
+        return dict(result.data)
+
+    def set_microsoft_tenant_config(
+        self,
+        *,
+        entra_tenant_id: str,
+        actor_id: UUID,
+    ) -> str:
+        result = self._client.rpc(
+            "set_microsoft_graph_tenant_config",
+            {
+                "p_tenant_id": self._tenant_id,
+                "p_provider": MICROSOFT_GRAPH_PROVIDER,
+                "p_entra_tenant_id": entra_tenant_id,
+                "p_actor_id": str(actor_id),
+            },
+        ).execute()
+        config_id = self._scalar_rpc_value(result.data, "config_id")
+        if not config_id:
+            raise RuntimeError("Microsoft Graph tenant configuration was not saved")
+        return str(config_id)
+
     def create_oauth_state(self, data: dict[str, Any]) -> dict[str, Any]:
         result = self._client.rpc(
             "create_microsoft_graph_oauth_state",

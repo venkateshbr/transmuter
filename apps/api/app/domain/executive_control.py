@@ -453,3 +453,4 @@ class ReportResponse(BaseModel):
     dependency_risk: InitiativeDependencyRollups
     needs_attention: list[dict[str, Any]]
     initiatives: list[dict[str, Any]]
+    financial_configuration_errors: list[str] = Field(default_factory=list)
