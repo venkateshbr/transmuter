@@ -1,5 +1,7 @@
 # ACME Transformation Office Detailed Setup and Demo Guide
 
+Last reviewed: 2026-08-07
+
 This guide is a complete end-to-end walkthrough for setting up and demonstrating
 the **Acme Global Manufacturing** transformation tenant in Transmuter.
 
@@ -15,17 +17,22 @@ It expands the shorter ACME value guide with:
 
 No credentials are included in this guide.
 
-Launch-readiness note (`2026-07-15`): the deterministic five-tenant acceptance
+Historical launch-readiness evidence (`2026-07-15`): the deterministic five-tenant acceptance
 and the dedicated ACME client-demo acceptance are complete in development. The
-latest ACME run used one external, headed Playwright Chromium session against
+July ACME run used one external, headed Playwright Chromium session against
 dev commit `1c5f184` (Hostinger action `104346054`). It passed all 20 named
 browser scenarios, observed no page errors or HTTP 5xx responses, and removed
 the temporary initiative and Saturday meeting through the visible Admin UI.
-The broader five-tenant run on `1f3330b` remains the cross-tenant and RBAC
-evidence. Production was not touched. Microsoft Graph live consent, Teams
+The broader July five-tenant run on `1f3330b` is retained as historical
+cross-tenant and RBAC evidence. Use the current platform-admin validation
+runbook and its local evidence for release decisions. Production was not
+touched. Microsoft Graph live consent, Teams
 invite/join-link refresh, and transcript acceptance remain separate external
 gates under `#220`, `#389`, and `#390`; do not demonstrate those controls until
-that external acceptance is complete.
+that external acceptance is complete for the ACME tenant. The platform now uses
+one tenant-level organizer configured in **Admin -> Microsoft 365**. Microsoft
+transcript sync keeps success or error feedback inside the Import Transcript
+dialog and fills the transcript text area on success.
 
 For a UI-only blank-tenant setup path that skips meetings, see
 [`acme-demo-tenant-ui-setup-guide.md`](acme-demo-tenant-ui-setup-guide.md).
@@ -49,7 +56,7 @@ the next available `TRN-*` code; never assume that temporary code in advance.
 | Tenant FY26 baseline | Configured | Annual revenue baseline = `$20.0M`; annual gross margin baseline = `$9.0M`. |
 | Initiatives | Configured | 10 ACME initiatives. |
 | Initiative baseline allocation | Reconciles | Initiative baselines total `$20.0M` revenue and `$9.0M` gross margin. |
-| FY28 Financial Overview | Reconciles | Benefits `$9.182M`, recurring costs `$0.800M`, net run-rate value `$8.382M`; actual benefit `$4.080M`, recurring actual `$0.388M`, net actual `$3.692M`. |
+| FY28 Financial Overview | Reconciles | Target revenue `$24.000M`, target gross margin `$14.432M`, target margin rate `60.1%`; benefits `$9.182M`, recurring costs `$0.800M`, net run-rate value `$8.382M`; actual benefit `$4.080M`, recurring actual `$0.388M`, net actual `$3.692M`. |
 | Investments & Payback | Reconciles | One-off investment remains separately governed from recurring FY28 run-rate value. |
 | Benefit Tracking / Bankable Plan | Board-demo-ready | All 10 initiatives have locked plans; `ENT-005` visibly shows version 2. Locked baseline is `$13.802M` and realized value is `$7.9732M`. |
 | Contributor drawer | Reconciles | Open `2028-M01` to show initiative contributors such as `ENT-006`. The broader annual `2028` row does not expose the same initiative drawer. |
@@ -65,7 +72,8 @@ the next available `TRN-*` code; never assume that temporary code in advance.
 Production note: the Shared Costs schema, API, and UI are live on
 `https://transmuter.ishirock.tech`, but production ACME demo data is not yet at
 dev ACME parity. Production ACME currently has 0 shared-cost pools and 0
-initiative dependencies; that seeded-data drift is tracked in issue `#304`.
+initiative dependencies. Treat any difference from the current cards as fixture
+or environment drift and record it in the active validation issue before a demo.
 
 ### Before you start the live demo
 
@@ -73,7 +81,7 @@ initiative dependencies; that seeded-data drift is tracked in issue `#304`.
    been separately approved: `https://transmuter-dev.ishirock.tech`.
 2. Confirm `/health` and `/api/health` both return a healthy response.
 3. Put approved dev-only login details in the gitignored local file
-   `scratch/test-credentials.json` and set its permissions to `0600`. Never put
+   repository-root `credentials.json` and set its permissions to `0600`. Never put
    the password in this guide, Git, a screenshot, a meeting note, or a shell
    command that prints it.
 4. Sign in as the Acme `transformation_office` persona. Wait for the **Strategic
@@ -92,7 +100,8 @@ initiative dependencies; that seeded-data drift is tracked in issue `#304`.
 8. Keep the browser network/console closed during the audience demo. For formal
    acceptance evidence, capture errors separately and never expose tokens,
    headers, local storage, or invite URLs.
-9. Do not select **Sync Invite** or promise a Teams transcript unless Microsoft
+9. Do not select **Sync Invite** or promise a Teams transcript unless a tenant
+   administrator has connected the organizer in **Admin -> Microsoft 365** and
    Graph consent has been completed for the environment. Native agendas, notes,
    decisions, AI draft minutes, and completion work without Teams.
 10. Rehearse the 15-screen route in section 7 once without changing data. A
@@ -753,7 +762,7 @@ Actions:
 
 4. For deterministic role rehearsals, prefer **Temp Password** and store only
    the shared fixture credential in the ignored local
-   `scratch/test-credentials.json` file. Do not put it in a committed `.env`, a
+   repository-root `credentials.json` file. Do not put it in a committed `.env`, a
    guide, or macOS Keychain for this test workflow.
 5. For an invite rehearsal, open **Pending Access** and locate the exact
    synthetic address. Select **Resend** once and confirm the status remains
@@ -1260,6 +1269,17 @@ Top baseline cards:
 | FY26 Portfolio Baseline Annual Gross Margin | `$9.00M` |
 | Baseline Margin Rate | `45.0%` |
 
+Baseline-to-target cards:
+
+| Card | Expected value | Calculation |
+|---|---:|---|
+| FY28 Target Revenue | `$24.000M` | `$20.000M` baseline + `$4.000M` revenue uplift |
+| FY28 Target Gross Margin | `$14.432M` | `$9.000M` baseline + `$5.432M` gross-margin uplift |
+| FY28 Target Margin Rate | `60.1%` | `$14.432M / $24.000M` |
+
+Cost savings remain in Benefits and Net Run-rate Value. They are not added to
+Target Gross Margin.
+
 Demo sequence:
 
 1. Set **Year** to `2028`.
@@ -1267,17 +1287,20 @@ Demo sequence:
 3. Turn **Benefits On**.
 4. Turn **Actuals On**.
 5. Point to the FY26 baseline cards.
-6. Point to the trend chart baseline line.
-7. Point to Benefits, Recurring Costs, and Net Run-rate Value.
-8. Change year to `2027` to show ramp year.
-9. Change back to `2028` to show run-rate.
-10. Open `/financials/investments-payback` to show `$2.50M` one-off
+6. Point to the FY28 target revenue, target gross margin, and target margin-rate cards.
+7. Point to the trend chart baseline line.
+8. Point to Benefits, Recurring Costs, and Net Run-rate Value.
+9. Change year to `2027` to show ramp year.
+10. Change back to `2028` to show run-rate.
+11. Open `/financials/investments-payback` to show `$2.50M` one-off
     investment and the `3.6` month payback period.
 
 Speaker notes:
 
 > This is the board proof screen. The top row answers the baseline question:
-> what business were we improving? The summary cards answer the value question:
+> what business were we improving? The target cards show that `$20.000M`
+> revenue becomes `$24.000M` and `$9.000M` gross margin becomes `$14.432M`.
+> The summary cards then answer the value question:
 > what recurring EBITDA-effective run-rate value are we delivering? In FY28,
 > ACME shows `$9.182M` gross benefits, `$0.800M` recurring run cost, and `$8.382M`
 > net run-rate value.
@@ -1771,9 +1794,8 @@ and the one temporary series was deleted through Admin. Production was not
 touched.
 
 Use a PMO Lead or Transformation Office user. Use a temporary series name with
-the date so it is easy to find and remove. For the current launch test, use the
-upcoming Saturday `2026-07-18`; for a later demo, substitute the next Saturday
-and keep the same sequence.
+the date so it is easy to find and remove. Choose the next Saturday in the
+browser's configured timezone and keep that same date throughout the sequence.
 
 ##### A. Create the meeting series
 
@@ -1786,12 +1808,12 @@ and keep the same sequence.
 
    | Field | Demo value |
    |---|---|
-   | Name | `ACME Saturday Value Steering - 2026-07-18` |
+   | Name | `ACME Saturday Value Steering - <YYYY-MM-DD>` |
    | Scope | `All` |
    | Recurrence | `Weekly` |
    | Day | `Saturday` |
-   | Series start | `2026-07-18` |
-   | Series end | `2026-08-29` |
+   | Series start | Next Saturday, `<YYYY-MM-DD>` |
+   | Series end | A later Saturday after the required test window |
    | Start | `09:00` |
    | Duration | `60` |
    | Timezone | The browser/user timezone used for the demo; record it in the evidence. |
@@ -1828,8 +1850,7 @@ and keep the same sequence.
 ##### C. Open the Saturday session
 
 1. From the series, select **Start Session**. In the dialog, enter the scheduled
-   Saturday date and select **Start** once. For the validated run the date was
-   `2026-07-18`; for a fresh demo, use the next scheduled Saturday.
+   Saturday date selected above and select **Start** once.
 2. Confirm navigation to `/meetings/sessions/<id>`.
 3. Confirm the header date is Saturday, the state is **Live** or
    `in_progress`, and the agenda contains an `ENT-005` topic.

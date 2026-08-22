@@ -1,47 +1,43 @@
-# Transmuter User Guide Index
+# Transmuter User Guides
 
-Last reviewed: 2026-07-15
+Last reviewed: 2026-08-10
 
-Use this page to choose the right guide. The canonical complete Acme demo is
-[`acme-transformation-office-detailed-setup-and-demo-guide.md`](acme-transformation-office-detailed-setup-and-demo-guide.md).
-It includes preflight, tenant setup, initiatives, finance, governance, People,
-the full Saturday meeting workflow, speaker notes, expected results, and
-deterministic cleanup.
+The published guide set is intentionally consolidated into four documents:
 
-## Acme guides
-
-| Guide | Use it for |
+| Audience | Canonical guide |
 |---|---|
-| [Detailed setup and demo](acme-transformation-office-detailed-setup-and-demo-guide.md) | Complete step-by-step platform demo; start here. |
-| [UI tenant setup](acme-demo-tenant-ui-setup-guide.md) | Building a blank tenant through the UI. |
-| [Management runbook](acme-transformation-office-management-runbook.md) | Weekly, monthly, and quarterly operating cadence. |
-| [Value demonstration](acme-transformation-value-demonstration-guide.md) | Executive value story, formulas, and board questions. |
-| [Benefit-ledger remediation](acme-benefit-ledger-production-remediation-guide.md) | Controlled production-data remediation only after explicit approval. |
-| [Improvement opportunities](acme-transformation-platform-improvement-opportunities.md) | Product backlog/context, not a demo script. |
+| Platform, tenant, Transformation Office, finance, and governance administrators | [Administration Guide](transmuter-administration-guide.md) |
+| Portfolio, PMO, finance, workstream, initiative, benefit-owner, sponsor, and viewer users | [User Operations Guide](transmuter-user-operations-guide.md) |
+| Anyone interpreting, customizing, reconciling, or exporting dashboards | [Dashboard and Reporting Guide](transmuter-dashboard-reporting-guide.md) |
+| Platform administrators, product owners, architects, developers, testers, and support engineers tracing implementation | [Platform Design and Traceability Guide](transmuter-platform-design-guide.md) |
 
-## Financial configuration guides
+The three operating guides use the same ACME Industrial Services worked example
+so setup, operation, and reporting can be followed end to end without translating
+between incompatible demo tenants. The design guide supplements them with a
+source-derived feature-to-UI-to-API-to-database map of the complete platform.
 
-| Guide | Use it for |
-|---|---|
-| [Admin financial configuration](admin-financial-configuration-user-guide.md) | Tenant currency, fiscal calendar, metrics, scenarios, bridge rows, baselines, and categories. |
-| [Financial engine walkthrough](financial-engine-end-to-end-walkthrough.md) | Detailed metric, benefit, cost, formula, and rollup example. |
-| [Automation scenario walkthrough](automation-productivity-financial-scenario-walkthrough.md) | Automation/productivity-specific financial scenario. |
+The internal [August 2026 Platform Audit and Remediation Plan](platform-audit-remediation-aug-2026.md)
+records the point-in-time architecture, security, data, operations, testing,
+user-experience, documentation, and product-gap assessment. It is an
+implementation-planning artifact for platform administrators and delivery
+roles, not an additional end-user operating guide. Its active remediation
+roadmap is deliberately limited to existing functional behavior that can be
+implemented and accepted in development; production work and product expansion
+are deferred.
 
-## Ishirock guides
+The Administration Guide now includes the governed metric lifecycle: discard an
+unsaved row, hide a used metric, or permanently delete an unused custom metric
+after dependency review and exact-key confirmation. The detailed financial
+configuration reference remains linked for administrators who need every
+blocker category and the worked `warehouse_hours_saved` example.
 
-The Ishirock guides are a separate worked tenant and must not be mixed into the
-Acme demo dataset:
+For Microsoft 365, the Administration and Platform Design guides describe the
+currently shipped **Transmuter-managed multitenant application** model. The
+application/client credential is common to one Transmuter environment; each
+customer retains its own Entra Directory ID, local enterprise application
+(service principal), consent, organizer and encrypted tokens. Customer-managed
+app registrations (BYOA) are a deferred enterprise option tracked in GitHub
+issue [#546](https://github.com/venkateshbr/transmuter/issues/546), not a field
+or workflow available in the current Admin UI.
 
-- [Ishirock UI setup](ishirock-demo-tenant-ui-setup-guide.md)
-- [Ishirock Transformation Office demo](ishirock-transformation-office-detailed-setup-and-demo-guide.md)
-- [Ishirock value demonstration](ishirock-transformation-value-demonstration-guide.md)
-- [Ishirock workbook readiness](ishirock-ui-readiness-from-workbook-guide.md)
-
-## Validated boundary
-
-The five-tenant real API and external headed-Chrome acceptance passed on the dev
-deployment at commit `1f3330b`. Production was not touched. Native Transmuter
-meetings work without Teams; Microsoft Graph live consent, Teams event/join-link
-refresh, and transcript acceptance remain separate external gates. No guide
-contains a password. Keep dev test credentials only in the gitignored local
-`scratch/test-credentials.json` file with permission mode `0600`.
+Older ACME, Ishirock, financial walkthrough, remediation, and validation documents remain in the repository as historical/reference material. They are no longer published in the in-product guide catalog and must not be treated as the current operating instructions when they conflict with these four guides.

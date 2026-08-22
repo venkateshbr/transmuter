@@ -3,6 +3,14 @@
 Issue: #176  
 Owner: Vishwa  
 Status: Proposed next increment after v2 QA and Prahari review
+Last reviewed: 2026-08-09
+
+Deployment prerequisite note: the canonical `ai_copilot_actions` migration is
+present in source, but its table was absent from both deployed application
+schemas at this review. Apply and verify that migration before treating the V2
+durable-ledger prerequisite below as satisfied. This V3 plan is not the shipped
+tool catalogue; current behavior is traced in the Platform Design and
+Traceability Guide.
 
 ## Summary
 

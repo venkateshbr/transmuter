@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
 from uuid import UUID
 
 import pytest
 from fastapi import HTTPException
 
+from app.repositories.initiative import InitiativeRepository
 from app.services.initiative import InitiativeService
 
 TENANT_ID = UUID("00000000-0000-0000-0000-000000000001")
@@ -77,3 +78,21 @@ def test_restore_is_audited_and_returns_refreshed_initiative() -> None:
         before_data=existing,
         after_data=restored.model_dump(mode="json"),
     )
+
+
+def test_repository_adds_stable_id_order_after_primary_sort() -> None:
+    client = MagicMock()
+    query = MagicMock()
+    client.table.return_value = query
+    for method in ("select", "eq", "is_", "in_", "ilike", "or_", "order", "range"):
+        getattr(query, method).return_value = query
+    query.execute.return_value = MagicMock(data=[], count=0)
+    repository = InitiativeRepository(client, TENANT_ID)
+
+    repository.list(sort_by="updated_at", sort_desc=True, page=2, page_size=25)
+
+    assert query.order.call_args_list[-2:] == [
+        call("updated_at", desc=True),
+        call("id", desc=False),
+    ]
+    query.range.assert_called_once_with(25, 49)

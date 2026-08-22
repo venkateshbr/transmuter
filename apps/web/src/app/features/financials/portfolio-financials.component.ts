@@ -5,6 +5,8 @@ import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { financialModeUsesActuals, resolveFinancialMode, type FinancialModeDescriptor } from './financials-view.models';
 import { PortfolioFinancialTrendComponent } from './portfolio-financial-trend.component';
+import { DashboardWidgetGridComponent } from '../dashboard/dashboard-widget-grid.component';
+import { DashboardWidgetDirective } from '../dashboard/dashboard-widget.directive';
 
 type Granularity = 'monthly' | 'quarterly' | 'yearly';
 
@@ -53,7 +55,20 @@ interface PortfolioFinancialsResponse {
   broader_period_totals: PeriodRow[];
   cost_breakdown: BreakdownRow[];
   metric_breakdown: BreakdownRow[];
+  target_summary?: PortfolioTargetSummary | null;
   financial_mode?: unknown;
+}
+
+interface PortfolioTargetSummary {
+  baseline_year: number | null;
+  target_year: number | null;
+  baseline_revenue: string;
+  revenue_uplift_plan: string;
+  target_revenue_plan: string;
+  baseline_gross_margin: string;
+  gross_margin_uplift_plan: string;
+  target_gross_margin_plan: string;
+  target_gross_margin_rate_plan: string | null;
 }
 
 interface CostLineContribution {
@@ -175,7 +190,14 @@ interface ValueBridgeResponse {
 @Component({
   selector: 'app-portfolio-financials',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, PortfolioFinancialTrendComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    PortfolioFinancialTrendComponent,
+    DashboardWidgetGridComponent,
+    DashboardWidgetDirective,
+  ],
   template: `
     <div class="min-h-screen p-8 space-y-8" style="background:var(--t-bg)">
       @if (loadError()) {
@@ -191,9 +213,9 @@ interface ValueBridgeResponse {
       <header class="flex flex-wrap items-end justify-between gap-5 border-b border-[var(--t-border)] pb-6">
         <div>
           <p class="text-[10px] font-black uppercase tracking-widest text-[var(--t-accent)]">Portfolio Office</p>
-          <h1 class="mt-2 text-3xl font-black text-[var(--t-text-primary)]">Financials<span class="text-[var(--t-blue-light)]">.</span></h1>
+          <h1 class="mt-2 text-3xl font-black text-[var(--t-text-primary)]">Financial Dashboard<span class="text-[var(--t-blue-light)]">.</span></h1>
           <p class="mt-2 max-w-3xl text-sm leading-6 text-[var(--t-text-secondary)]">
-            Tenant-wide planned costs, optional benefits, and actual performance drilldowns by period.
+            Read-only portfolio value, investment, cost, target, and actual performance with governed operational drill-through.
           </p>
           <div class="mt-3 inline-flex items-center gap-2 border border-[var(--t-border)] bg-[var(--t-surface-raised)] px-3 py-2">
             <span class="text-[10px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Data Basis</span>
@@ -269,6 +291,66 @@ interface ValueBridgeResponse {
         </div>
       </header>
 
+      <app-dashboard-widget-grid dashboardKey="financial">
+        <ng-template dashboardWidget="financial_position" widgetTitle="Financial position" widgetDescription="Plan, actual and variance at a glance" [widgetRequired]="true" widgetDefaultSize="full">
+          <section class="grid gap-px border border-[var(--t-border)] bg-[var(--t-border)] md:grid-cols-3" data-testid="financial-position-widget">
+            @for (card of visibleSummaryCards().slice(0, 3); track card.key) {
+              <div class="bg-[var(--t-surface)] p-5">
+                <p class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">{{ card.label }}</p>
+                <p class="mt-3 text-2xl font-black text-[var(--t-text-primary)]">{{ formatMoney(card.plan) }}</p>
+                <p class="mt-1 text-xs font-bold text-[var(--t-text-secondary)]">Plan</p>
+                @if (showActuals()) {<p class="mt-3 border-t border-[var(--t-border)] pt-3 text-xs font-bold">{{ formatMoney(card.actual) }} actual · {{ formatMoney(card.variance) }} variance</p>}
+              </div>
+            }
+          </section>
+        </ng-template>
+
+        <ng-template dashboardWidget="benefit_realization" widgetTitle="Benefit realization" widgetDescription="Planned and realized portfolio benefits" [widgetRequired]="true" widgetDefaultSize="wide">
+          <section class="card h-full p-6">
+            <div class="flex items-start justify-between gap-4"><div><p class="text-[10px] font-black uppercase tracking-widest text-[var(--t-accent)]">Benefit realization</p><h2 class="mt-1 text-lg font-black">Plan versus actual</h2></div><a routerLink="/financials/benefit-tracking" class="text-xs font-black text-[var(--t-accent)]">Open ledger →</a></div>
+            <div class="mt-5 grid gap-3 sm:grid-cols-2">
+              @for (card of visibleSummaryCards().slice(0, 2); track card.key) {<div class="bg-[var(--t-surface-raised)] p-4"><p class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">{{ card.label }}</p><p class="mt-2 text-xl font-black">{{ formatMoney(card.plan) }}</p><p class="mt-1 text-xs text-[var(--t-text-secondary)]">{{ formatMoney(card.actual) }} actual</p></div>}
+            </div>
+          </section>
+        </ng-template>
+
+        <ng-template dashboardWidget="investment_payback" widgetTitle="Investment and payback" widgetDescription="Investment recovery and payback ranking" [widgetRequired]="true" widgetDefaultSize="medium">
+          <section class="card h-full p-6">
+            <p class="text-[10px] font-black uppercase tracking-widest text-[var(--t-accent)]">Investment discipline</p><h2 class="mt-1 text-lg font-black">Payback and value</h2>
+            <p class="mt-3 text-xs leading-5 text-[var(--t-text-secondary)]">Compare investment, cumulative value and expected payback across initiatives. Entry and maintenance remain in Financial Operations.</p>
+            <a routerLink="/financials/investments-payback" class="btn-secondary mt-5 inline-flex text-xs">View payback analysis</a>
+          </section>
+        </ng-template>
+
+        <ng-template dashboardWidget="waterline" widgetTitle="Value waterline" widgetDescription="Locked target versus current value" [widgetRequired]="true" widgetDefaultSize="wide">
+          <section class="executive-surface h-full p-6">
+            <div class="flex items-start justify-between gap-4"><div><p class="text-[10px] font-black uppercase tracking-widest text-white/60">Bankable value</p><h2 class="mt-1 text-xl font-black">Waterline and target locks</h2></div><a routerLink="/financials/waterline" class="border border-white/30 px-3 py-2 text-xs font-black hover:bg-white/10">Inspect →</a></div>
+            @if (targetSummary(); as target) {<div class="mt-6 grid grid-cols-2 gap-px bg-white/20"><div class="bg-[var(--t-primary)] p-4"><p class="text-[9px] uppercase tracking-widest text-white/60">Target revenue</p><p class="mt-2 text-xl font-black">{{ formatMoney(target.target_revenue_plan) }}</p></div><div class="bg-[var(--t-primary)] p-4"><p class="text-[9px] uppercase tracking-widest text-white/60">Target margin</p><p class="mt-2 text-xl font-black">{{ formatMoney(target.target_gross_margin_plan) }}</p></div></div>} @else {<p class="mt-5 text-xs text-white/70">No locked portfolio target is available for the selected year.</p>}
+          </section>
+        </ng-template>
+
+        <ng-template dashboardWidget="financial_trend" widgetTitle="Financial trend" widgetDescription="Benefits, costs and net value over time" widgetDefaultSize="wide">
+          <app-portfolio-financial-trend [rows]="response()?.periods || []" [granularity]="granularity()" [showActuals]="showActuals()" [currency]="reportingCurrency()" [baselineValue]="grossMarginBaselinePerPeriod()" [baselineLabel]="trendBaselineLabel()" (periodSelected)="openTrendPeriod($event)" />
+        </ng-template>
+
+        <ng-template dashboardWidget="value_bridge" widgetTitle="Value bridge" widgetDescription="Base, high and actual net value" widgetDefaultSize="medium">
+          <section class="card h-full p-6">
+            <p class="text-[10px] font-black uppercase tracking-widest text-[var(--t-accent)]">Value bridge · {{ valueBridge()?.basis_label || 'All years' }}</p>
+            <div class="mt-5 grid gap-3"><div class="bg-[var(--t-surface-raised)] p-3"><p class="text-[9px] uppercase tracking-widest">Base net</p><p class="mt-1 text-lg font-black">{{ formatMoney(valueBridge()?.base_case?.net) }}</p></div><div class="bg-[var(--t-surface-raised)] p-3"><p class="text-[9px] uppercase tracking-widest">High net</p><p class="mt-1 text-lg font-black">{{ formatMoney(valueBridge()?.high_case?.net) }}</p></div><div class="bg-[var(--t-surface-raised)] p-3"><p class="text-[9px] uppercase tracking-widest">Actual net</p><p class="mt-1 text-lg font-black">{{ formatMoney(valueBridge()?.actual?.net) }}</p></div></div>
+          </section>
+        </ng-template>
+
+        <ng-template dashboardWidget="cost_breakdown" widgetTitle="Cost breakdown" widgetDescription="Portfolio cost categories" widgetDefaultSize="medium">
+          <section class="card h-full p-6"><div class="flex justify-between"><h2 class="text-lg font-black">Cost breakdown</h2><a routerLink="/shared-costs" class="text-xs font-black text-[var(--t-accent)]">Shared costs →</a></div><div class="mt-4 space-y-3">@for (row of (response()?.cost_breakdown || []).slice(0, 5); track row.key) {<div class="border-l-2 border-[var(--t-blue-light)] pl-3"><p class="text-xs font-black">{{ row.label }}</p><p class="text-xs text-[var(--t-text-secondary)]">{{ formatMoney(row.plan) }} plan</p></div>} @empty {<p class="text-xs text-[var(--t-text-tertiary)]">No costs match the selected filters.</p>}</div></section>
+        </ng-template>
+
+        <ng-template dashboardWidget="value_matrix" widgetTitle="Initiative value matrix" widgetDescription="Portfolio value by initiative" widgetDefaultSize="full">
+          <section class="border border-[var(--t-border)] bg-[var(--t-surface)] p-6">
+            <div class="grid gap-5 md:grid-cols-[1fr_auto] md:items-center"><div><p class="text-[10px] font-black uppercase tracking-widest text-[var(--t-accent)]">Portfolio drill-through</p><h2 class="mt-1 text-xl font-black">Initiative Portfolio</h2><p class="mt-2 text-xs leading-5 text-[var(--t-text-secondary)]">Open the unchanged initiative portfolio to compare stage, value, cost, payback and ownership at initiative level.</p></div><a routerLink="/financials/initiative-portfolio" class="btn-primary text-xs">Open Initiative Portfolio</a></div>
+          </section>
+        </ng-template>
+      </app-dashboard-widget-grid>
+
       @if (hasPortfolioBaseline()) {
         <section class="grid gap-4 md:grid-cols-3">
           <div class="border border-[var(--t-border)] bg-[var(--t-primary)] p-5 text-white shadow-sm">
@@ -286,6 +368,47 @@ interface ValueBridgeResponse {
             <p class="mt-4 text-2xl font-black text-[var(--t-text-primary)]">{{ baselineGrossMarginRateLabel() }}</p>
             <p class="mt-1 text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Gross margin / revenue</p>
           </div>
+        </section>
+      }
+
+      @if (targetSummary(); as target) {
+        <section class="border border-[var(--t-border)] bg-[var(--t-surface)] shadow-sm" data-testid="portfolio-target-summary">
+          <div class="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--t-border)] px-5 py-4">
+            <div>
+              <p class="text-[10px] font-black uppercase tracking-widest text-[var(--t-accent)]">Baseline-to-target bridge</p>
+              <h2 class="mt-1 text-lg font-black text-[var(--t-text-primary)]">FY{{ target.target_year }} Portfolio Targets</h2>
+              <p class="mt-1 text-xs font-bold text-[var(--t-text-secondary)]">
+                Absolute business targets derived from the FY{{ target.baseline_year }} tenant baseline and selected-year initiative uplifts.
+              </p>
+            </div>
+            <span class="border border-[var(--t-border)] bg-[var(--t-surface-raised)] px-3 py-2 text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">
+              Plan base · full portfolio
+            </span>
+          </div>
+          <div class="grid gap-px bg-[var(--t-border)] md:grid-cols-3">
+            <div class="bg-[var(--t-primary)] p-5 text-white" data-testid="target-revenue-card">
+              <p class="text-[9px] font-black uppercase tracking-widest text-white/70">FY{{ target.target_year }} Target Revenue</p>
+              <p class="mt-4 text-2xl font-black">{{ formatMoney(target.target_revenue_plan) }}</p>
+              <p class="mt-2 text-[10px] font-bold text-white/70">
+                {{ formatMoney(target.baseline_revenue) }} baseline + {{ formatMoney(target.revenue_uplift_plan) }} revenue uplift
+              </p>
+            </div>
+            <div class="bg-[var(--t-surface)] p-5" data-testid="target-gross-margin-card">
+              <p class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">FY{{ target.target_year }} Target Gross Margin</p>
+              <p class="mt-4 text-2xl font-black text-[var(--t-text-primary)]">{{ formatMoney(target.target_gross_margin_plan) }}</p>
+              <p class="mt-2 text-[10px] font-bold text-[var(--t-text-secondary)]">
+                {{ formatMoney(target.baseline_gross_margin) }} baseline + {{ formatMoney(target.gross_margin_uplift_plan) }} margin uplift
+              </p>
+            </div>
+            <div class="bg-[var(--t-surface)] p-5" data-testid="target-gross-margin-rate-card">
+              <p class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">FY{{ target.target_year }} Target Margin Rate</p>
+              <p class="mt-4 text-2xl font-black text-[var(--t-text-primary)]">{{ formatPercentage(target.target_gross_margin_rate_plan) }}</p>
+              <p class="mt-2 text-[10px] font-bold text-[var(--t-text-secondary)]">Target gross margin / target revenue</p>
+            </div>
+          </div>
+          <p class="border-t border-[var(--t-border)] bg-[var(--t-surface-raised)] px-5 py-3 text-[10px] font-bold leading-5 text-[var(--t-text-tertiary)]">
+            Cost savings contribute to Benefits and Net Run-rate Value below; they are not added to Target Gross Margin.
+          </p>
         </section>
       }
 
@@ -742,6 +865,7 @@ export class PortfolioFinancialsComponent implements OnInit {
     if (this.showBenefits()) return summary;
     return summary.filter(card => !['benefits', 'net_value'].includes(card.key));
   });
+  targetSummary = computed(() => this.response()?.target_summary || null);
 
   effectiveYear(): number | null {
     return this.year() ?? this.response()?.selected_year ?? null;
@@ -901,6 +1025,14 @@ export class PortfolioFinancialsComponent implements OnInit {
       currency: this.reportingCurrency(),
       maximumFractionDigits: 0,
     }).format(parsed);
+  }
+
+  formatPercentage(value: string | number | null | undefined): string {
+    if (value === null || value === undefined || value === '') return 'n/a';
+    return new Intl.NumberFormat('en-US', {
+      style: 'percent',
+      maximumFractionDigits: 1,
+    }).format(this.parseMoney(value) / 100);
   }
 
   private normalizeCurrency(value: string | null | undefined): string | null {

@@ -11,6 +11,7 @@ interface NavItem {
   label: string;
   path: string;
   icon: string;
+  exact?: boolean;
   children?: NavItem[];
 }
 
@@ -18,7 +19,7 @@ interface DashboardConfigItem {
   dashboard_key: string;
   label: string;
   route_path: string;
-  menu_group: 'dashboard' | 'primary' | 'hidden';
+  menu_group: 'dashboard' | 'operations' | 'financial_operations' | 'transformation_management' | 'governance_cadence' | 'primary' | 'hidden';
   icon: string;
   display_order: number;
   is_enabled: boolean;
@@ -345,13 +346,24 @@ interface GlobalSearchResult {
                           <p class="text-[10px] font-black uppercase tracking-widest text-[var(--t-accent)]">Confirmation required</p>
                           <p class="mt-1 text-xs font-black text-[var(--t-text-primary)]">{{ action.title }}</p>
                           <p class="mt-1 text-[11px] text-[var(--t-text-secondary)]">{{ action.description }}</p>
-                          <button
-                            type="button"
-                            class="btn-primary mt-3 w-full text-[10px]"
-                            [disabled]="aiLoading() || action.status !== 'draft'"
-                            (click)="confirmAction(action)">
-                            Confirm
-                          </button>
+                          <div class="mt-3 grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              class="btn-primary text-[10px]"
+                              [disabled]="aiLoading() || action.status !== 'draft'"
+                              [attr.aria-label]="'Confirm proposed action ' + action.title"
+                              (click)="confirmAction(action)">
+                              Confirm
+                            </button>
+                            <button
+                              type="button"
+                              class="btn-secondary text-[10px]"
+                              [disabled]="aiLoading() || action.status !== 'draft'"
+                              [attr.aria-label]="'Reject proposed action ' + action.title"
+                              (click)="rejectAction(action)">
+                              Reject
+                            </button>
+                          </div>
                         </div>
                       }
                     </div>
@@ -450,9 +462,13 @@ export class App {
     if (this.isPlatformAdmin()) {
       return [
         { label: 'Platform', path: '/platform', icon: 'admin_panel_settings' },
+        { label: 'User Guides', path: '/platform/guides', icon: 'menu_book' },
       ];
     }
     const dashboardChildren = this.dashboardNavChildren();
+    const transformationChildren = this.transformationNavChildren();
+    const financialOperationsChildren = this.financialOperationsNavChildren();
+    const governanceChildren = this.governanceNavChildren();
     const primaryConfigured = this.primaryConfiguredDashboards();
     return [
       {
@@ -461,13 +477,25 @@ export class App {
         icon: 'grid',
         children: dashboardChildren,
       },
+      {
+        label: 'Transformation Management',
+        path: '/operations/transformation',
+        icon: 'tune',
+        children: transformationChildren,
+      },
+      {
+        label: 'Financial Operations',
+        path: '/operations/financial',
+        icon: 'account_balance',
+        children: financialOperationsChildren,
+      },
+      {
+        label: 'Governance & Cadence',
+        path: '/operations/governance',
+        icon: 'gavel',
+        children: governanceChildren,
+      },
       ...primaryConfigured,
-      { label: 'Initiatives',      path: '/initiatives/pipeline', icon: 'list' },
-      { label: 'Progress Monitor', path: '/progress',           icon: 'bar-chart' },
-      { label: 'Governance',       path: '/pmo/governance',     icon: 'shield' },
-      { label: 'KPIs',             path: '/pmo/kpis',           icon: 'bar-chart' },
-      { label: 'Risks',            path: '/pmo/risks',          icon: 'alert' },
-      { label: 'Meetings',         path: '/meetings',           icon: 'calendar' },
       { label: 'People',           path: '/people',             icon: 'users' },
     ].filter(item => item.path !== '/people' || this.auth.hasPermission('users.manage'));
   }
@@ -545,6 +573,7 @@ export class App {
         label: item.label,
         path: item.route_path,
         icon: item.icon || 'grid',
+        exact: item.route_path === '/financials',
       }));
     if (configured.length) return configured;
     return this.dashboardConfigLoaded()
@@ -560,10 +589,56 @@ export class App {
         path: item.route_path,
         icon: item.icon || 'grid',
       }));
-    if (this.dashboardConfig().length) return configured;
-    return this.dashboardConfigLoaded()
-      ? [{ label: 'Shared Costs', path: '/shared-costs', icon: 'account_balance' }]
-      : [];
+    return configured;
+  }
+
+  private transformationNavChildren(): NavItem[] {
+    const configured = this.enabledConfiguredDashboards()
+      .filter(item => item.menu_group === 'transformation_management')
+      .map(item => ({ label: item.label, path: item.route_path, icon: item.icon || 'tune' }));
+    return this.uniqueNavItems([
+      { label: 'Initiative Pipeline', path: '/initiatives/pipeline', icon: 'view_list' },
+      { label: 'Progress Monitor', path: '/progress', icon: 'bar_chart' },
+      { label: 'Roadmap & Milestones', path: '/progress/roadmap', icon: 'timeline' },
+      { label: 'Action Items', path: '/progress/action-items', icon: 'task_alt' },
+      { label: 'Status Updates', path: '/progress/status-updates', icon: 'update' },
+      { label: 'Risk Register', path: '/pmo/risks', icon: 'warning' },
+      { label: 'KPI Management', path: '/pmo/kpis', icon: 'monitoring' },
+      ...configured,
+    ]);
+  }
+
+  private financialOperationsNavChildren(): NavItem[] {
+    const configured = this.enabledConfiguredDashboards()
+      .filter(item => item.menu_group === 'financial_operations' || item.menu_group === 'operations')
+      .map(item => ({ label: item.label, path: item.route_path, icon: item.icon || 'tune' }));
+    if (configured.length || this.dashboardConfigLoaded()) return this.uniqueNavItems(configured);
+    return this.starterFinancialOperationsChildren();
+  }
+
+  private governanceNavChildren(): NavItem[] {
+    const configured = this.enabledConfiguredDashboards()
+      .filter(item => item.menu_group === 'governance_cadence')
+      .map(item => ({ label: item.label, path: item.route_path, icon: item.icon || 'gavel' }));
+    return this.uniqueNavItems([
+      { label: 'Gate Approvals', path: '/pmo/governance', icon: 'gavel' },
+      { label: 'Meetings', path: '/meetings', icon: 'calendar_month' },
+      ...configured,
+    ]);
+  }
+
+  private starterFinancialOperationsChildren(): NavItem[] {
+    return [
+      { label: 'Benefit Ledger', path: '/financials/benefit-tracking', icon: 'trending_up' },
+      { label: 'Benefits Register', path: '/financials/benefits-register', icon: 'fact_check' },
+      { label: 'Bankable Plans', path: '/financials/bankable-plan', icon: 'account_balance' },
+      { label: 'Waterline & Target Locks', path: '/financials/waterline', icon: 'water_drop' },
+      { label: 'Shared Costs', path: '/shared-costs', icon: 'payments' },
+    ];
+  }
+
+  private uniqueNavItems(items: NavItem[]): NavItem[] {
+    return items.filter((item, index) => items.findIndex(candidate => candidate.path === item.path) === index);
   }
 
   private enabledConfiguredDashboards(): DashboardConfigItem[] {
@@ -579,29 +654,25 @@ export class App {
 
   private defaultDashboardChildren(): NavItem[] {
     return [
-      { label: 'Executive Dashboard', path: '/dashboard', icon: 'grid' },
-      { label: 'Financial Overview', path: '/financials', icon: 'payments' },
+      { label: 'Operational Dashboard', path: '/dashboard', icon: 'grid' },
+      { label: 'Financial Dashboard', path: '/financials', icon: 'payments', exact: true },
       { label: 'Initiative Portfolio', path: '/financials/initiative-portfolio', icon: 'table_chart' },
-      { label: 'Investments & Payback', path: '/financials/investments-payback', icon: 'request_quote' },
-      { label: 'Bankable Plan', path: '/financials/bankable-plan', icon: 'account_balance' },
-      { label: 'Benefits Register', path: '/financials/benefits-register', icon: 'fact_check' },
-      { label: 'Benefit Tracking', path: '/financials/benefit-tracking', icon: 'trending_up' },
-      { label: 'Waterline', path: '/financials/waterline', icon: 'water_drop' },
-      { label: 'Control Tower', path: '/reports/control-tower', icon: 'summarize' },
     ];
   }
 
   private starterDashboardChildren(): NavItem[] {
     return [
-      { label: 'Executive Dashboard', path: '/dashboard', icon: 'grid' },
-      { label: 'Financial Overview', path: '/financials', icon: 'payments' },
+      { label: 'Operational Dashboard', path: '/dashboard', icon: 'grid' },
+      { label: 'Financial Dashboard', path: '/financials', icon: 'payments', exact: true },
       { label: 'Initiative Portfolio', path: '/financials/initiative-portfolio', icon: 'table_chart' },
     ];
   }
 
   protected isNavGroupActive(item: NavItem): boolean {
     const currentPath = this.router.url.split('?')[0];
-    return currentPath === item.path || !!item.children?.some(child => currentPath === child.path || currentPath.startsWith(`${child.path}/`));
+    return currentPath === item.path || !!item.children?.some(child =>
+      currentPath === child.path || (!child.exact && currentPath.startsWith(`${child.path}/`)),
+    );
   }
 
   protected logoutFromMenu(): void {
@@ -737,6 +808,33 @@ export class App {
         this.messages.update(msgs => [...msgs, {
           role: 'assistant',
           content: 'I could not confirm that action. Please check your permissions and the target record.',
+          timestamp: new Date(),
+          confidence: 0.4
+        }]);
+        this.aiLoading.set(false);
+      }
+    });
+  }
+
+  protected rejectAction(action: ProposedAction): void {
+    if (this.aiLoading() || action.status !== 'draft') return;
+    this.aiLoading.set(true);
+    this.api.post<any>(`/ai/actions/${action.id}/cancel`, {}).subscribe({
+      next: (res) => {
+        action.status = res.status || 'cancelled';
+        this.messages.update(msgs => [...msgs, {
+          role: 'assistant',
+          content: res.message || 'Action rejected. No changes were made.',
+          timestamp: new Date(),
+          sources: [{ label: 'Rejected action', source_type: action.action_type }],
+          confidence: 1
+        }]);
+        this.aiLoading.set(false);
+      },
+      error: () => {
+        this.messages.update(msgs => [...msgs, {
+          role: 'assistant',
+          content: 'I could not reject that action. It may already have been used or expired.',
           timestamp: new Date(),
           confidence: 0.4
         }]);

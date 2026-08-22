@@ -13,76 +13,14 @@ from app.services.billing import (
     stripe_price_configuration,
     update_platform_stripe_price_configuration,
 )
+from app.services.platform_guides import get_platform_guide, list_platform_guides
+from app.services.platform_tenant_deletion import PlatformTenantDeletionService
 
 router = APIRouter(
     prefix="/platform",
     tags=["platform"],
     dependencies=[Depends(require_role("platform_admin"))],
 )
-
-TENANT_DELETE_TABLES = [
-    "audit_log",
-    "agent_corrections",
-    "agent_metrics",
-    "agent_audit_log",
-    "action_items",
-    "meeting_artifacts",
-    "meeting_external_events",
-    "meeting_notes_workflow_runs",
-    "agenda_items",
-    "meeting_sessions",
-    "meeting_initiatives",
-    "meeting_attendees",
-    "meetings",
-    "bankable_plans",
-    "gate_submissions",
-    "stage_gates",
-    "gate_criteria",
-    "nudge_log",
-    "status_updates",
-    "financial_forecasts",
-    "benefit_realization_ledger",
-    "workstream_target_locks",
-    "financial_initiative_annual_baselines",
-    "financial_tenant_annual_baselines",
-    "initiative_financial_scope",
-    "financial_cost_lines",
-    "financial_metric_values",
-    "financial_benefit_lines",
-    "financial_cell_assumptions",
-    "financial_bridge_rows",
-    "financial_cost_categories",
-    "financial_metric_definitions",
-    "financial_scenarios",
-    "financial_config_items",
-    "financial_config_groups",
-    "tenant_dashboard_config",
-    "risks",
-    "kpi_entries",
-    "kpis",
-    "initiative_dependencies",
-    "initiative_financial_selections",
-    "initiative_intake_workflow_runs",
-    "initiative_value_realization_notes",
-    "shared_cost_allocations",
-    "shared_cost_allocation_runs",
-    "shared_cost_allocation_rules",
-    "shared_cost_pools",
-    "milestone_dependencies",
-    "milestone_checklist",
-    "milestones",
-    "initiative_business_units",
-    "initiative_team",
-    "initiatives",
-    "user_workstreams",
-    "workstreams",
-    "business_units",
-    "stage_gate_definitions",
-    "portfolio_rag_documents",
-    "tenant_subscriptions",
-    "signup_intents",
-    "subscription_plans",
-]
 
 
 class DeleteTenantRequest(BaseModel):
@@ -97,6 +35,24 @@ class StripePriceConfigItem(BaseModel):
 
 class StripePriceConfigUpdate(BaseModel):
     items: list[StripePriceConfigItem] = Field(..., min_length=1, max_length=4)
+
+
+@router.get("/guides")
+async def platform_guides(
+    _current_user: Annotated[CurrentUser, Depends(require_role("platform_admin"))],
+) -> dict[str, Any]:
+    return {"items": list_platform_guides()}
+
+
+@router.get("/guides/{slug}")
+async def platform_guide(
+    slug: str,
+    _current_user: Annotated[CurrentUser, Depends(require_role("platform_admin"))],
+) -> dict[str, Any]:
+    guide = get_platform_guide(slug)
+    if guide is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Guide not found")
+    return guide
 
 
 @router.get("/overview")
@@ -238,20 +194,8 @@ async def tenant_delete_preview(
     tenant_id: UUID,
     _current_user: Annotated[CurrentUser, Depends(require_role("platform_admin"))],
 ) -> dict[str, Any]:
-    client = get_supabase_admin()
-    org = _get_tenant_or_404(client, tenant_id)
-    tenant_id_str = str(tenant_id)
-    table_counts = {
-        table: _count_tenant_rows(client, table, tenant_id_str) for table in TENANT_DELETE_TABLES
-    }
-    table_counts["users"] = _count_tenant_rows(client, "users", tenant_id_str)
-    return {
-        "tenant_id": tenant_id_str,
-        "tenant_slug": org["slug"],
-        "tenant_name": org["name"],
-        "object_counts": _object_counts(table_counts),
-        "table_counts": table_counts,
-    }
+    PlatformTenantDeletionService.validate_tenant_id(tenant_id)
+    return PlatformTenantDeletionService(get_supabase_admin()).preview(tenant_id)
 
 
 @router.delete("/tenants/{tenant_id}")
@@ -260,160 +204,8 @@ async def delete_tenant(
     body: DeleteTenantRequest,
     _current_user: Annotated[CurrentUser, Depends(require_role("platform_admin"))],
 ) -> dict[str, Any]:
-    if str(tenant_id) == "00000000-0000-0000-0000-000000000000":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Platform pseudo-tenant cannot be deleted",
-        )
-
-    client = get_supabase_admin()
-    org = _get_tenant_or_404(client, tenant_id)
-    if org["slug"] != body.confirm_slug:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Confirmation slug does not match tenant slug",
-        )
-
-    user_response = (
-        client.table("users").select("id, email").eq("tenant_id", str(tenant_id)).execute()
+    PlatformTenantDeletionService.validate_tenant_id(tenant_id)
+    return PlatformTenantDeletionService(get_supabase_admin()).delete(
+        tenant_id,
+        body.confirm_slug,
     )
-    tenant_users = user_response.data or []
-
-    deletion_counts: dict[str, int] = {}
-    for table in TENANT_DELETE_TABLES:
-        deletion_counts[table] = _delete_tenant_rows(client, table, str(tenant_id))
-
-    deletion_counts["users"] = _delete_tenant_rows(client, "users", str(tenant_id))
-
-    auth_deleted = 0
-    auth_errors: list[dict[str, str]] = []
-    for user in tenant_users:
-        try:
-            client.auth.admin.delete_user(user["id"])
-            auth_deleted += 1
-        except Exception as exc:  # noqa: BLE001 - report and continue cleanup summary.
-            auth_errors.append(
-                {"id": user["id"], "email": user.get("email") or "", "error": str(exc)}
-            )
-
-    org_delete = client.table("organizations").delete().eq("id", str(tenant_id)).execute()
-    organization_deleted = len(org_delete.data or [])
-
-    return {
-        "deleted": True,
-        "tenant_id": str(tenant_id),
-        "tenant_slug": org["slug"],
-        "tenant_name": org["name"],
-        "deleted_rows": deletion_counts,
-        "object_counts": _object_counts(deletion_counts),
-        "auth_users_deleted": auth_deleted,
-        "auth_user_errors": auth_errors,
-        "organization_deleted": organization_deleted,
-    }
-
-
-def _get_tenant_or_404(client: Any, tenant_id: UUID) -> dict[str, Any]:
-    org_response = (
-        client.table("organizations")
-        .select("id, name, slug")
-        .eq("id", str(tenant_id))
-        .maybe_single()
-        .execute()
-    )
-    org = org_response.data if org_response else None
-    if not org:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
-    return org
-
-
-def _count_tenant_rows(client: Any, table: str, tenant_id: str) -> int:
-    try:
-        response = (
-            client.table(table).select("id", count="exact").eq("tenant_id", tenant_id).execute()
-        )
-    except Exception as exc:
-        if _is_missing_table(exc, table):
-            return 0
-        raise
-    return response.count or 0
-
-
-def _delete_tenant_rows(client: Any, table: str, tenant_id: str) -> int:
-    count = _count_tenant_rows(client, table, tenant_id)
-    if count == 0:
-        return 0
-    try:
-        client.table(table).delete().eq("tenant_id", tenant_id).execute()
-    except Exception as exc:
-        if _is_missing_table(exc, table):
-            return 0
-        raise
-    return count
-
-
-def _is_missing_table(exc: Exception, table_name: str) -> bool:
-    text = str(exc)
-    return table_name in text and (
-        "Could not find the table" in text or "does not exist" in text or "schema cache" in text
-    )
-
-
-def _object_counts(table_counts: dict[str, int]) -> dict[str, int]:
-    groups = {
-        "users": ["users"],
-        "initiatives": ["initiatives", "initiative_team"],
-        "financials": [
-            "financial_forecasts",
-            "benefit_realization_ledger",
-            "bankable_plans",
-            "workstream_target_locks",
-            "financial_cost_lines",
-            "initiative_financial_scope",
-            "financial_cell_assumptions",
-            "financial_metric_values",
-            "financial_benefit_lines",
-            "financial_bridge_rows",
-            "financial_cost_categories",
-            "financial_metric_definitions",
-            "financial_scenarios",
-            "financial_config_items",
-            "financial_config_groups",
-            "initiative_financial_selections",
-            "shared_cost_allocations",
-            "shared_cost_allocation_runs",
-            "shared_cost_allocation_rules",
-            "shared_cost_pools",
-        ],
-        "kpis": ["kpis", "kpi_entries"],
-        "risks": ["risks"],
-        "milestones": ["milestones", "milestone_checklist", "milestone_dependencies"],
-        "meetings": [
-            "meetings",
-            "meeting_attendees",
-            "meeting_initiatives",
-            "meeting_external_events",
-            "meeting_artifacts",
-            "meeting_notes_workflow_runs",
-            "meeting_sessions",
-            "agenda_items",
-        ],
-        "action_items": ["action_items"],
-        "governance": [
-            "gate_criteria",
-            "gate_submissions",
-            "stage_gates",
-            "stage_gate_definitions",
-        ],
-        "billing": ["tenant_subscriptions", "signup_intents", "subscription_plans"],
-        "status_updates": ["status_updates", "nudge_log"],
-        "audit_and_ai": ["audit_log", "agent_audit_log", "agent_corrections", "agent_metrics"],
-        "master_data": [
-            "business_units",
-            "workstreams",
-            "user_workstreams",
-            "initiative_business_units",
-        ],
-    }
-    return {
-        key: sum(table_counts.get(table, 0) for table in tables) for key, tables in groups.items()
-    }

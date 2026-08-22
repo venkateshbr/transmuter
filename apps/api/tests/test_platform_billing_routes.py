@@ -35,6 +35,69 @@ def _platform_headers() -> dict[str, str]:
     }
 
 
+def test_platform_admin_can_list_and_read_published_user_guides() -> None:
+    listing = client.get("/platform/guides", headers=_platform_headers())
+
+    assert listing.status_code == 200
+    items = listing.json()["items"]
+    assert len(items) == 4
+    assert items[0]["slug"] == "administration"
+    assert any(item["slug"] == "user-operations" for item in items)
+    assert any(item["slug"] == "dashboards-reporting" for item in items)
+    assert any(item["slug"] == "platform-design" for item in items)
+
+    detail = client.get("/platform/guides/administration", headers=_platform_headers())
+
+    assert detail.status_code == 200
+    guide = detail.json()
+    assert guide["title"] == "Transmuter Administration Guide"
+    assert "<table>" in guide["html"]
+    assert "Microsoft 365" in guide["html"]
+
+    design = client.get("/platform/guides/platform-design", headers=_platform_headers())
+    assert design.status_code == 200
+    assert design.json()["category"] == "Design"
+
+
+def test_platform_guide_routes_reject_unknown_guides_and_tenant_roles() -> None:
+    missing = client.get("/platform/guides/not-a-guide", headers=_platform_headers())
+    assert missing.status_code == 404
+
+    async def tenant_user() -> CurrentUser:
+        return CurrentUser(
+            id=UUID("11111111-1111-1111-1111-111111111111"),
+            tenant_id=UUID("22222222-2222-2222-2222-222222222222"),
+            role="transformation_office",
+        )
+
+    app.dependency_overrides[get_current_user] = tenant_user
+    try:
+        response = client.get("/platform/guides")
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+
+    assert response.status_code == 403
+
+
+def test_tenant_users_cannot_use_removed_general_guide_routes() -> None:
+    async def tenant_user() -> CurrentUser:
+        return CurrentUser(
+            id=UUID("11111111-1111-1111-1111-111111111111"),
+            tenant_id=UUID("22222222-2222-2222-2222-222222222222"),
+            role="viewer",
+        )
+
+    app.dependency_overrides[get_current_user] = tenant_user
+    try:
+        listing = client.get("/guides")
+        detail = client.get("/guides/dashboards-reporting")
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+
+    assert listing.status_code == 404
+    assert detail.status_code == 404
+
+
 def test_platform_overview_and_delete_preview_use_real_supabase() -> None:
     overview = client.get("/platform/overview", headers=_platform_headers())
 
@@ -112,7 +175,7 @@ def test_platform_tenant_delete_rejects_wrong_confirmation_slug() -> None:
     assert response.json()["detail"] == "Confirmation slug does not match tenant slug"
 
 
-async def test_platform_tenant_delete_cleans_bootstrap_financial_config_before_organization(
+async def test_platform_tenant_delete_uses_atomic_database_boundary(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     tenant_id = UUID("b7a91745-5542-4aeb-8125-474e221b8f37")
@@ -139,15 +202,11 @@ async def test_platform_tenant_delete_cleans_bootstrap_financial_config_before_o
     assert data["deleted_rows"]["financial_config_items"] == 20
     assert data["deleted_rows"]["financial_config_groups"] == 10
     assert data["object_counts"]["financials"] == 30
-    assert fake_admin.deleted_tables.index(
-        "financial_config_items"
-    ) < fake_admin.deleted_tables.index("financial_config_groups")
-    assert fake_admin.deleted_tables.index(
-        "financial_config_groups"
-    ) < fake_admin.deleted_tables.index("organizations")
+    assert fake_admin.rpc_calls == ["platform_delete_tenant_data"]
+    assert fake_admin.org is None
 
 
-async def test_platform_tenant_delete_cleans_bankable_plans_before_gate_submissions(
+async def test_platform_tenant_delete_includes_metric_dependencies_and_newer_tenant_tables(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     tenant_id = UUID("b7a91745-5542-4aeb-8125-474e221b8f37")
@@ -155,8 +214,11 @@ async def test_platform_tenant_delete_cleans_bankable_plans_before_gate_submissi
         tenant_id=str(tenant_id),
         slug="pilot-bankable-fk",
         counts={
-            "bankable_plans": 1,
-            "gate_submissions": 1,
+            "financial_metric_formula_dependencies": 2,
+            "financial_metric_definitions": 3,
+            "financial_benefit_line_validation_events": 4,
+            "integration_connections": 1,
+            "shared_cost_allocation_audit_events": 5,
         },
     )
     monkeypatch.setattr("app.routers.platform.get_supabase_admin", lambda: fake_admin)
@@ -171,16 +233,12 @@ async def test_platform_tenant_delete_cleans_bankable_plans_before_gate_submissi
         ),
     )
 
-    assert data["deleted_rows"]["bankable_plans"] == 1
-    assert data["deleted_rows"]["gate_submissions"] == 1
-    assert data["object_counts"]["financials"] == 1
-    assert data["object_counts"]["governance"] == 1
-    assert fake_admin.deleted_tables.index("bankable_plans") < fake_admin.deleted_tables.index(
-        "gate_submissions"
-    )
-    assert fake_admin.deleted_tables.index("gate_submissions") < fake_admin.deleted_tables.index(
-        "organizations"
-    )
+    assert data["deleted_rows"]["financial_metric_formula_dependencies"] == 2
+    assert data["deleted_rows"]["financial_metric_definitions"] == 3
+    assert data["object_counts"]["financials"] == 14
+    assert data["object_counts"]["integrations"] == 1
+    assert data["cleanup_status"] == "complete"
+    assert fake_admin.rpc_calls == ["platform_delete_tenant_data"]
 
 
 def test_billing_config_and_checkout_guards(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -768,32 +826,70 @@ class _FakeSupabaseAdmin:
 
 class _FakePlatformAdmin:
     def __init__(self, *, tenant_id: str, slug: str, counts: dict[str, int]) -> None:
-        self.org = {"id": tenant_id, "name": "Pilot Blank QA", "slug": slug}
+        self.org: dict[str, object] | None = {
+            "id": tenant_id,
+            "name": "Pilot Blank QA",
+            "slug": slug,
+        }
         self.counts = counts
+        self.rpc_calls: list[str] = []
+        self.auth_user_ids: list[str] = []
         self.deleted_tables: list[str] = []
         self.auth = SimpleNamespace(
-            admin=SimpleNamespace(delete_user=lambda user_id: None),
+            admin=SimpleNamespace(delete_user=self.auth_user_ids.append),
         )
 
     def table(self, name: str) -> _FakePlatformQuery:
         return _FakePlatformQuery(self, name)
+
+    def rpc(self, name: str, params: dict[str, str]) -> _FakePlatformRpc:
+        self.rpc_calls.append(name)
+        return _FakePlatformRpc(self, name, params)
+
+
+class _FakePlatformRpc:
+    def __init__(
+        self,
+        admin: _FakePlatformAdmin,
+        name: str,
+        params: dict[str, str],
+    ) -> None:
+        self._admin = admin
+        self._name = name
+        self._params = params
+
+    def execute(self) -> SimpleNamespace:
+        if self._name == "platform_tenant_data_counts":
+            return SimpleNamespace(data=dict(self._admin.counts))
+        if self._name != "platform_delete_tenant_data":
+            raise AssertionError(f"Unexpected RPC: {self._name}")
+        if self._admin.org is None:
+            return SimpleNamespace(data={"status": "not_found", "deleted": False})
+        if self._params["p_confirm_slug"] != self._admin.org["slug"]:
+            return SimpleNamespace(data={"status": "confirmation_mismatch", "deleted": False})
+        org = self._admin.org
+        self._admin.org = None
+        return SimpleNamespace(
+            data={
+                "status": "deleted",
+                "deleted": True,
+                "tenant_id": org["id"],
+                "tenant_slug": org["slug"],
+                "tenant_name": org["name"],
+                "table_counts": dict(self._admin.counts),
+                "auth_user_ids": [],
+                "organization_deleted": 1,
+            }
+        )
 
 
 class _FakePlatformQuery:
     def __init__(self, admin: _FakePlatformAdmin, table_name: str) -> None:
         self._admin = admin
         self._table_name = table_name
-        self._operation = "select"
-        self._count_requested = False
         self._single = False
 
     def select(self, *args: object, **kwargs: object) -> _FakePlatformQuery:
-        self._operation = "select"
-        self._count_requested = kwargs.get("count") == "exact"
-        return self
-
-    def delete(self) -> _FakePlatformQuery:
-        self._operation = "delete"
         return self
 
     def eq(self, *args: object, **kwargs: object) -> _FakePlatformQuery:
@@ -807,36 +903,12 @@ class _FakePlatformQuery:
         return self
 
     def execute(self) -> SimpleNamespace:
-        if self._table_name == "organizations":
-            return self._execute_organizations()
-        if (
-            self._table_name == "users"
-            and self._operation == "select"
-            and not self._count_requested
-        ):
-            return SimpleNamespace(data=[], count=0)
-        if self._operation == "delete":
-            count = self._admin.counts.get(self._table_name, 0)
-            self._admin.counts[self._table_name] = 0
-            self._admin.deleted_tables.append(self._table_name)
-            return SimpleNamespace(data=[{} for _ in range(count)], count=count)
-        count = self._admin.counts.get(self._table_name, 0)
+        if self._table_name != "organizations":
+            raise AssertionError(f"Unexpected table access: {self._table_name}")
         return SimpleNamespace(
-            data=[{"id": f"{self._table_name}-row"}] if count else [], count=count
+            data=self._admin.org if self._single else [self._admin.org],
+            count=1 if self._admin.org else 0,
         )
-
-    def _execute_organizations(self) -> SimpleNamespace:
-        if self._operation != "delete":
-            return SimpleNamespace(
-                data=self._admin.org if self._single else [self._admin.org], count=1
-            )
-        remaining = {
-            table_name: count for table_name, count in self._admin.counts.items() if count > 0
-        }
-        if remaining:
-            raise AssertionError(f"organization deleted before tenant tables: {remaining}")
-        self._admin.deleted_tables.append("organizations")
-        return SimpleNamespace(data=[self._admin.org], count=1)
 
 
 def test_platform_overview_requires_platform_role() -> None:

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 from supabase import Client
+
+from app.domain.financial_semantics import project_financial_entries
 
 
 class InitiativeContextRepository:
@@ -68,19 +69,12 @@ class InitiativeContextRepository:
         return result.data or []
 
     def list_financial_entries(self, initiative_id: str) -> list[dict[str, Any]]:
-        try:
-            result = (
-                self._c.table("financial_entries")
-                .select("year, quarter, revenue_uplift_base, revenue_uplift_actual")
-                .eq("tenant_id", self._tid)
-                .eq("initiative_id", initiative_id)
-                .execute()
-            )
-            return result.data or []
-        except Exception as exc:
-            if not self._is_missing_table(exc, "financial_entries"):
-                raise
-            return self._list_clean_financial_entries(initiative_id)
+        return project_financial_entries(
+            self._select_all("financial_metric_values", initiative_id=initiative_id),
+            self._select_all("financial_metric_definitions"),
+            self._select_all("financial_scenarios"),
+            initiative_ids={initiative_id},
+        )
 
     def list_cost_lines(self, initiative_id: str) -> list[dict[str, Any]]:
         result = (
@@ -104,39 +98,6 @@ class InitiativeContextRepository:
             .execute()
         )
         return result.data[0] if result.data else None
-
-    def _list_clean_financial_entries(self, initiative_id: str) -> list[dict[str, Any]]:
-        definitions = {row["id"]: row for row in self._select_all("financial_metric_definitions")}
-        scenarios = {row["id"]: row for row in self._select_all("financial_scenarios")}
-        totals: dict[tuple[int, int], dict[str, Any]] = {}
-        for row in self._select_all("financial_metric_values", initiative_id=initiative_id):
-            definition = definitions.get(row.get("metric_definition_id"))
-            scenario = scenarios.get(row.get("scenario_id"))
-            if not definition or not scenario:
-                continue
-            if str(definition.get("key")) != "revenue_uplift":
-                continue
-            year = int(row["year"])
-            month = int(row["month"])
-            quarter = ((month - 1) // 3) + 1
-            key = (year, quarter)
-            current = totals.setdefault(
-                key,
-                {
-                    "year": year,
-                    "quarter": quarter,
-                    "revenue_uplift_base": Decimal("0"),
-                    "revenue_uplift_actual": Decimal("0"),
-                },
-            )
-            amount = row.get("value")
-            if amount is None:
-                continue
-            if str(scenario.get("kind")) == "actual":
-                current["revenue_uplift_actual"] += Decimal(str(amount))
-            else:
-                current["revenue_uplift_base"] += Decimal(str(amount))
-        return list(totals.values())
 
     def _select_all(
         self,

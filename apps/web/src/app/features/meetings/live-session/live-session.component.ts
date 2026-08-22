@@ -435,14 +435,22 @@ interface MeetingArtifact {
               @if (transcriptFileName()) {
                 <p class="text-xs font-bold text-[var(--t-text-secondary)]">{{ transcriptFileName() }}</p>
               }
-              <div class="border border-[var(--t-border)] bg-[var(--t-surface-raised)] p-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                <div>
-                  <p class="text-xs font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Microsoft Teams</p>
-                  <p class="mt-1 text-sm text-[var(--t-text-secondary)]">Sync the transcript from the Teams event after transcription has finished.</p>
+              <div class="border border-[var(--t-border)] bg-[var(--t-surface-raised)] p-4">
+                <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                  <div>
+                    <p class="text-xs font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Microsoft Teams</p>
+                    <p class="mt-1 text-sm text-[var(--t-text-secondary)]">Sync the transcript from the Teams event after transcription has finished.</p>
+                  </div>
+                  <button type="button" (click)="syncMicrosoftTranscript()" [disabled]="syncingMicrosoftTranscript()" class="btn-secondary text-xs" aria-label="Sync Microsoft Teams transcript">
+                    {{ syncingMicrosoftTranscript() ? 'Syncing...' : 'Sync from Microsoft' }}
+                  </button>
                 </div>
-                <button type="button" (click)="syncMicrosoftTranscript()" [disabled]="syncingMicrosoftTranscript()" class="btn-secondary text-xs" aria-label="Sync Microsoft Teams transcript">
-                  {{ syncingMicrosoftTranscript() ? 'Syncing...' : 'Sync from Microsoft' }}
-                </button>
+                @if (transcriptModalError()) {
+                  <p class="mt-3 border-l-2 border-red-500 pl-3 text-sm text-red-500" role="alert" data-testid="transcript-sync-error">{{ transcriptModalError() }}</p>
+                }
+                @if (transcriptModalMessage()) {
+                  <p class="mt-3 border-l-2 border-[var(--t-accent)] pl-3 text-sm text-[var(--t-text-secondary)]" role="status" data-testid="transcript-sync-message">{{ transcriptModalMessage() }}</p>
+                }
               </div>
               <div class="flex justify-end gap-3 pt-2">
                 <button type="button" (click)="showTranscriptImport.set(false)" class="btn-ghost text-sm">Cancel</button>
@@ -480,7 +488,7 @@ interface MeetingArtifact {
                   <input [(ngModel)]="teamsDraft.end_time" name="session_teams_end" type="time" required class="input-field w-full" aria-label="Teams end time" />
                 </label>
               </div>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
                 <label>
                   <span class="block text-xs font-bold uppercase tracking-widest text-[var(--t-text-secondary)] mb-2">Timezone</span>
                   <select [(ngModel)]="teamsDraft.time_zone" name="session_teams_timezone" required class="input-field w-full" aria-label="Teams timezone">
@@ -489,22 +497,22 @@ interface MeetingArtifact {
                     }
                   </select>
                 </label>
-                <label>
-                  <span class="block text-xs font-bold uppercase tracking-widest text-[var(--t-text-secondary)] mb-2">Organizer</span>
-                  <select [(ngModel)]="teamsDraft.organizer_email" name="session_teams_organizer" class="input-field w-full" aria-label="Teams organizer">
-                    <option value="">Default connected organizer</option>
-                    @for (connection of microsoftConnections(); track connection.id) {
-                      <option [value]="connection.organizer_email">{{ connection.organizer_email }}</option>
-                    }
-                  </select>
-                </label>
+              </div>
+              <div class="border border-[var(--t-border)] bg-[var(--t-surface-raised)] p-4">
+                <p class="text-[10px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Microsoft organizer</p>
+                @if (microsoftConnections().length) {
+                  <p class="mt-1 text-sm font-bold text-[var(--t-text-primary)]">{{ microsoftConnections()[0].organizer_email }}</p>
+                  <p class="mt-1 text-xs text-[var(--t-text-secondary)]">Managed centrally in Admin · Microsoft 365.</p>
+                } @else {
+                  <p class="mt-1 text-sm text-[var(--t-text-secondary)]">A tenant administrator must connect Microsoft 365 in Admin before Teams invitations can be sent.</p>
+                }
               </div>
               @if (teamsInviteError()) {
                 <p class="text-sm text-red-500">{{ teamsInviteError() }}</p>
               }
               <div class="flex justify-end gap-3 pt-2">
                 <button type="button" (click)="showTeamsInvite.set(false)" class="btn-ghost text-sm">Cancel</button>
-                <button type="submit" [disabled]="syncingTeamsInvite()" class="btn-primary text-sm">
+                <button type="submit" [disabled]="syncingTeamsInvite() || !microsoftConnections().length" class="btn-primary text-sm">
                   {{ syncingTeamsInvite() ? 'Syncing...' : 'Send / Update Invite' }}
                 </button>
               </div>
@@ -548,6 +556,8 @@ export class LiveSessionComponent implements OnInit, OnDestroy {
   savingSuggestions = signal(false);
   agendaSuggestions = signal<any[]>([]);
   transcriptFileName = signal('');
+  transcriptModalError = signal<string | null>(null);
+  transcriptModalMessage = signal<string | null>(null);
   sessionError = signal<string | null>(null);
   sessionMessage = signal<string | null>(null);
   teamsInviteError = signal<string | null>(null);
@@ -561,7 +571,6 @@ export class LiveSessionComponent implements OnInit, OnDestroy {
     start_time: '09:00',
     end_time: '10:00',
     time_zone: this.timezones.browserTimezone(),
-    organizer_email: '',
   };
   newActionItem = '';
   artifactDraft: { artifact_type: ArtifactType; priority: string } = {
@@ -855,6 +864,8 @@ export class LiveSessionComponent implements OnInit, OnDestroy {
   openTranscriptModal() {
     this.sessionError.set(null);
     this.sessionMessage.set(null);
+    this.transcriptModalError.set(null);
+    this.transcriptModalMessage.set(null);
     this.transcriptDraft = this.session()?.transcript_text || '';
     this.transcriptFileName.set('');
     this.showTranscriptImport.set(true);
@@ -870,7 +881,6 @@ export class LiveSessionComponent implements OnInit, OnDestroy {
       start_time: start,
       end_time: this.endTime(start, Number(meeting.duration_minutes || 60)),
       time_zone: meeting.timezone || this.timezones.browserTimezone(),
-      organizer_email: this.microsoftConnections()[0]?.organizer_email || '',
     };
     this.teamsInviteError.set(null);
     this.showTeamsInvite.set(true);
@@ -886,7 +896,6 @@ export class LiveSessionComponent implements OnInit, OnDestroy {
     this.syncingTeamsInvite.set(true);
     this.teamsInviteError.set(null);
     this.api.post<any>(`/meetings/sessions/${id}/external-events/microsoft`, {
-      organizer_email: this.teamsDraft.organizer_email || null,
       start_date_time: `${this.teamsDraft.date}T${this.teamsDraft.start_time}:00`,
       end_date_time: `${this.teamsDraft.date}T${this.teamsDraft.end_time}:00`,
       time_zone: this.teamsDraft.time_zone || 'UTC',
@@ -920,7 +929,7 @@ export class LiveSessionComponent implements OnInit, OnDestroy {
     const file = input.files?.[0];
     if (!file) return;
     if (!file.name.toLowerCase().endsWith('.txt') && file.type !== 'text/plain') {
-      this.sessionError.set('Upload a .txt transcript file.');
+      this.transcriptModalError.set('Upload a .txt transcript file.');
       input.value = '';
       return;
     }
@@ -929,7 +938,7 @@ export class LiveSessionComponent implements OnInit, OnDestroy {
       this.transcriptDraft = String(reader.result || '');
       this.transcriptFileName.set(file.name);
     };
-    reader.onerror = () => this.sessionError.set('Could not read transcript file.');
+    reader.onerror = () => this.transcriptModalError.set('Could not read transcript file.');
     reader.readAsText(file);
   }
 
@@ -938,11 +947,12 @@ export class LiveSessionComponent implements OnInit, OnDestroy {
     if (!id) return;
     const transcript = this.transcriptDraft.trim();
     if (!transcript) {
-      this.sessionError.set('Paste transcript text or upload a .txt file before importing.');
+      this.transcriptModalError.set('Paste transcript text or upload a .txt file before importing.');
       return;
     }
     this.importingTranscript.set(true);
-    this.sessionError.set(null);
+    this.transcriptModalError.set(null);
+    this.transcriptModalMessage.set(null);
     this.api.post<any>(`/meetings/sessions/${id}/transcript/import`, {
       transcript_text: transcript,
       transcript_source: this.transcriptFileName() ? 'txt_upload' : 'manual',
@@ -955,7 +965,7 @@ export class LiveSessionComponent implements OnInit, OnDestroy {
       },
       error: err => {
         this.importingTranscript.set(false);
-        this.sessionError.set(err.error?.detail || 'Could not import transcript.');
+        this.transcriptModalError.set(err.error?.detail || 'Could not import transcript.');
       },
     });
   }
@@ -964,23 +974,27 @@ export class LiveSessionComponent implements OnInit, OnDestroy {
     const id = this.session()?.id;
     if (!id) return;
     this.syncingMicrosoftTranscript.set(true);
-    this.sessionError.set(null);
-    this.sessionMessage.set(null);
+    this.transcriptModalError.set(null);
+    this.transcriptModalMessage.set(null);
     this.api.post<any>(`/meetings/sessions/${id}/transcript/sync/microsoft`, {}).subscribe({
       next: res => {
         this.syncingMicrosoftTranscript.set(false);
         if (res.status === 'synced' && res.session) {
-          this.showTranscriptImport.set(false);
           this.session.set({ ...this.session(), ...res.session, has_transcript: true });
           this.transcriptDraft = res.session.transcript_text || '';
-          this.sessionMessage.set('Microsoft Teams transcript synced.');
+          this.transcriptModalMessage.set('Microsoft Teams transcript synced. Review the text below.');
           return;
         }
-        this.sessionMessage.set(res.detail || 'Microsoft Teams transcript is not available yet.');
+        const detail = res.detail || 'Microsoft Teams transcript is not available yet.';
+        if (res.status === 'pending') {
+          this.transcriptModalMessage.set(detail);
+        } else {
+          this.transcriptModalError.set(detail);
+        }
       },
       error: err => {
         this.syncingMicrosoftTranscript.set(false);
-        this.sessionError.set(err.error?.detail || 'Could not sync Microsoft Teams transcript.');
+        this.transcriptModalError.set(err.error?.detail || 'Could not sync Microsoft Teams transcript.');
       },
     });
   }

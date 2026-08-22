@@ -44,6 +44,20 @@ export const routes: Routes = [
     canActivate: [authGuard],
     children: [
       {
+        path: 'platform/guides/:slug',
+        canActivate: [authGuard],
+        data: { roles: ['platform_admin'] },
+        loadComponent: () =>
+          import('./features/platform-guides/platform-guides.component').then(m => m.PlatformGuidesComponent),
+      },
+      {
+        path: 'platform/guides',
+        canActivate: [authGuard],
+        data: { roles: ['platform_admin'] },
+        loadComponent: () =>
+          import('./features/platform-guides/platform-guides.component').then(m => m.PlatformGuidesComponent),
+      },
+      {
         path: 'platform',
         canActivate: [authGuard],
         data: { roles: ['platform_admin'] },
@@ -54,6 +68,34 @@ export const routes: Routes = [
         path: 'dashboard',
         loadComponent: () =>
           import('./features/dashboard/dashboard.component').then(m => m.DashboardComponent),
+      },
+      {
+        path: 'operations',
+        children: [
+          {
+            path: '',
+            loadComponent: () =>
+              import('./features/operations/operations-hub.component').then(m => m.OperationsHubComponent),
+          },
+          {
+            path: 'transformation',
+            data: { section: 'transformation' },
+            loadComponent: () =>
+              import('./features/operations/operations-hub.component').then(m => m.OperationsHubComponent),
+          },
+          {
+            path: 'financial',
+            data: { section: 'financial' },
+            loadComponent: () =>
+              import('./features/operations/operations-hub.component').then(m => m.OperationsHubComponent),
+          },
+          {
+            path: 'governance',
+            data: { section: 'governance' },
+            loadComponent: () =>
+              import('./features/operations/operations-hub.component').then(m => m.OperationsHubComponent),
+          },
+        ],
       },
       {
         path: 'financials',

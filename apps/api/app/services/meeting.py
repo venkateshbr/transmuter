@@ -575,14 +575,13 @@ class MeetingService:
         self._validate_external_event_schedule(data)
         connection = self._integration_secret_repo().get_integration_connection(
             "microsoft_graph",
-            data.organizer_email,
         )
         if not connection:
             return self._repo.upsert_external_event(
                 meeting_id,
                 "microsoft",
                 {
-                    "organizer_email": data.organizer_email,
+                    "organizer_email": None,
                     "scheduled_start_at": data.start_date_time,
                     "scheduled_end_at": data.end_date_time,
                     "time_zone": data.time_zone,
@@ -604,7 +603,7 @@ class MeetingService:
                 self._meeting_invite_subject(meeting, session),
                 attendees,
                 MeetingInviteRequest(
-                    organizer_email=data.organizer_email,
+                    organizer_email=connection.get("organizer_email"),
                     start_date_time=data.start_date_time,
                     end_date_time=data.end_date_time,
                     time_zone=data.time_zone,
@@ -645,7 +644,7 @@ class MeetingService:
             "microsoft",
             {
                 "integration_connection_id": connection.get("id"),
-                "organizer_email": data.organizer_email or connection.get("organizer_email"),
+                "organizer_email": connection.get("organizer_email"),
                 "scheduled_start_at": data.start_date_time,
                 "scheduled_end_at": data.end_date_time,
                 "time_zone": data.time_zone,
@@ -1658,6 +1657,11 @@ class MeetingService:
 
     @staticmethod
     def _agenda_supported_by_evidence(agenda_text: str, evidence: str) -> bool:
+        if re.search(
+            r"\b(?:undiscussed|out\s+of\s+scope)\b|\bdo\s+not\s+discuss\b",
+            agenda_text.casefold(),
+        ):
+            return False
         stop_words = {
             "agenda",
             "and",
@@ -1666,14 +1670,27 @@ class MeetingService:
             "for",
             "item",
             "meeting",
+            "must",
+            "remain",
             "review",
+            "should",
             "the",
             "this",
+            "undiscussed",
             "with",
         }
         agenda_terms = set(re.findall(r"[a-z0-9]{3,}", agenda_text.casefold())) - stop_words
-        evidence_terms = set(re.findall(r"[a-z0-9]{3,}", evidence.casefold()))
-        return bool(agenda_terms & evidence_terms)
+        if not agenda_terms:
+            return False
+        evidence_segments = re.split(r"(?<=[.!?])\s+|[\r\n]+", evidence.casefold())
+        for segment in evidence_segments:
+            evidence_terms = set(re.findall(r"[a-z0-9]{3,}", segment))
+            overlap = agenda_terms & evidence_terms
+            if len(agenda_terms) == 1 and overlap:
+                return True
+            if len(overlap) >= 2 and len(overlap) * 2 >= len(agenda_terms):
+                return True
+        return False
 
     @staticmethod
     def _mask_unknown_speaker(match: re.Match[str]) -> str:

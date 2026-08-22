@@ -115,13 +115,24 @@ interface ProposedAction {
                           <p class="text-[10px] font-black uppercase tracking-widest text-[var(--t-accent)]">Confirmation required</p>
                           <p class="mt-1 text-sm font-black text-[var(--t-text-primary)]">{{ action.title }}</p>
                           <p class="mt-1 text-xs text-[var(--t-text-secondary)]">{{ action.description }}</p>
-                          <button
-                            type="button"
-                            class="btn-primary mt-3 text-xs"
-                            [disabled]="isTyping() || action.status !== 'draft'"
-                            (click)="confirmAction(action)">
-                            Confirm action
-                          </button>
+                          <div class="mt-3 flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              class="btn-primary text-xs"
+                              [disabled]="isTyping() || action.status !== 'draft'"
+                              [attr.aria-label]="'Confirm proposed action ' + action.title"
+                              (click)="confirmAction(action)">
+                              Confirm action
+                            </button>
+                            <button
+                              type="button"
+                              class="btn-secondary text-xs"
+                              [disabled]="isTyping() || action.status !== 'draft'"
+                              [attr.aria-label]="'Reject proposed action ' + action.title"
+                              (click)="rejectAction(action)">
+                              Reject
+                            </button>
+                          </div>
                         </div>
                       }
                     </div>
@@ -263,6 +274,33 @@ export class AIInsightsComponent implements AfterViewChecked {
         this.messages.update(prev => [...prev, {
           role: 'ai',
           content: '<span class="text-red-500 font-bold">Error:</span> Failed to confirm action.',
+          timestamp: new Date(),
+          confidence: 0.4
+        }]);
+        this.isTyping.set(false);
+      }
+    });
+  }
+
+  rejectAction(action: ProposedAction) {
+    if (this.isTyping() || action.status !== 'draft') return;
+    this.isTyping.set(true);
+    this.api.post<any>(`/ai/actions/${action.id}/cancel`, {}).subscribe({
+      next: (res) => {
+        action.status = res.status || 'cancelled';
+        this.messages.update(prev => [...prev, {
+          role: 'ai',
+          content: res.message || 'Action rejected. No changes were made.',
+          timestamp: new Date(),
+          sources: [{ label: 'Rejected action', source_type: action.action_type }],
+          confidence: 1
+        }]);
+        this.isTyping.set(false);
+      },
+      error: () => {
+        this.messages.update(prev => [...prev, {
+          role: 'ai',
+          content: 'I could not reject that action. It may already have been used or expired.',
           timestamp: new Date(),
           confidence: 0.4
         }]);

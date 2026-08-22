@@ -1,6 +1,6 @@
 # Transformation Tenant UI Setup Guide With ACME Example
 
-Last updated: 2026-07-15
+Last reviewed: 2026-08-05
 
 This guide explains how a normal tenant user can create a blank tenant and
 configure a transformation office through the Transmuter UI. ACME is used as a
@@ -21,7 +21,33 @@ generated `TRN-*` initiative codes.
 
 No credentials are included in this guide.
 
-Dev validation update (`2026-07-15`): the configured ACME outcome passed all 20
+### Current navigation and integrations
+
+- Use the header **Global portfolio search** (or `Ctrl/Cmd+K`) to find an
+  initiative, meeting, action, milestone, risk, or person in the current tenant.
+- Configure the tenant's single Microsoft organizer in **Admin -> Microsoft
+  365**. That authorized identity sends Teams invitations and supplies the
+  Graph credentials used for event updates and transcript synchronization.
+- In a live meeting, **Import Transcript** supports pasted text, a `.txt` file,
+  and **Sync from Microsoft**. Success leaves the dialog open and fills the
+  transcript text area for review. Connection, policy, and availability errors
+  must appear inside the same dialog; cancelling must not move that error onto
+  the meeting page.
+- The header **Portfolio Assistant** sends read questions through the current
+  Transmuter AI runtime. If Hermes is configured it is used with graceful
+  fallback; proposed writes remain drafts until a human confirms them.
+- **User Guides** is visible only to the platform administrator under the
+  Platform menu. Tenant users follow the exported or shared copy supplied by
+  their administrator.
+
+Current validation (`2026-08-05`) uses the tracked external Playwright and
+real-API suites in the
+[Platform Admin User-Guide Validation Runbook](platform-admin-user-guide-validation-runbook.md).
+Evidence is written below `scratch/issue-447/` and is intentionally not
+committed. Exact commit and deployment identifiers belong in that evidence,
+not in reusable operating instructions.
+
+Historical dev validation (`2026-07-15`): the configured ACME outcome passed all 20
 named scenarios in one external headed Playwright Chromium session against
 commit `1c5f184` (Hostinger action `104346054`). The run proved the rendered
 tenant configuration, ten-person operating model, dashboards, portfolio and
@@ -34,14 +60,14 @@ captured notes, attached a decision and risk, generated and reviewed AI
 minutes, completed the session, and removed the temporary series. Production
 was not changed.
 
-Fresh-tenant update (`2026-07-15`): this guide also passed a complete disposable
+Historical fresh-tenant validation (`2026-07-15`): this guide also passed a complete disposable
 tenant run on dev commit `e5a769d` (Hostinger action `104365210`). One external
 headed Chromium worker completed Stripe sandbox checkout and provisioning,
 persisted all master data, configured five gates and ten users, created ten
 initiatives through the HITL workflow, built and locked a representative value
 case, posted four reconciled Shared Costs runs, opened every current demo route,
 exported the board pack, and deleted the tenant through Platform Control. The
-final run took 4.1 minutes. Production was not deployed or modified.
+July run took 4.1 minutes. Production was not deployed or modified.
 
 ### Browser-validation boundary
 
@@ -278,7 +304,7 @@ Minimum demo users:
 | Management Viewer | `viewer` | Read-only management portfolio and dashboard review. |
 
 Use unique synthetic addresses in the environment's approved QA domain. Keep
-passwords in gitignored `scratch/test-credentials.json`; never place them in
+passwords in the gitignored repository-root `credentials.json`; never place them in
 this guide or a command that prints them.
 
 Steps:
@@ -324,7 +350,17 @@ section to confirm the defaults, adjust labels or formulas if needed, and enter
 the tenant's baseline values. Do not recreate duplicate rows if the default rows
 already exist.
 
+Financial Configuration is organized into five sub-tabs: **Settings**,
+**Metrics & Formulas**, **Baselines & Scenarios**, **Value Bridge**, and
+**Taxonomy**. Metric and bridge keys are formula identifiers owned by the
+current tenant. A key must be unique within that tenant, but the same key can be
+used safely by another tenant. New keys are generated from the display label
+and can be edited before the first save; saved keys are displayed read-only so
+existing formulas cannot be broken accidentally.
+
 ### 5.1 Reporting Settings
+
+Sub-tab: **Settings**
 
 Set:
 
@@ -336,6 +372,8 @@ Set:
 Save settings.
 
 ### 5.2 Scenarios
+
+Sub-tab: **Baselines & Scenarios**
 
 Create or confirm the active scenarios the tenant needs. ACME uses:
 
@@ -349,6 +387,8 @@ Create or confirm the active scenarios the tenant needs. ACME uses:
 Use **Plan Base** as the primary board plan.
 
 ### 5.3 Metric Definitions
+
+Sub-tab: **Metrics & Formulas**
 
 Create metric definitions that match the tenant's value story. ACME uses a
 revenue, gross margin, and savings model:
@@ -369,7 +409,14 @@ revenue, gross margin, and savings model:
 Use precision `4` for money and percent metrics where the UI asks for
 precision.
 
+Select a metric in the catalog to view its key. For formula metrics, use the
+available-variable ledger to insert tenant metric keys or `baseline_` aliases
+into the expression. The dependency list below the editor should match the keys
+used in the formula.
+
 ### 5.4 Tenant Annual Baselines
+
+Sub-tab: **Baselines & Scenarios**
 
 In **Annual Baselines**, enter the tenant's approved starting baseline. ACME
 uses:
@@ -384,6 +431,8 @@ For another tenant, replace both the baseline year and values with the tenant's
 approved source baseline.
 
 ### 5.5 Cost Categories
+
+Sub-tab: **Taxonomy**
 
 Create cost categories that separate one-off investment from recurring costs.
 ACME uses:
@@ -400,6 +449,8 @@ ACME uses:
 | `other` | Other | Uncategorized | None |
 
 ### 5.6 Value Bridge Rows
+
+Sub-tab: **Value Bridge**
 
 Create value bridge rows that match how leadership wants benefits and costs to
 reconcile. ACME uses these rows in order:
@@ -1425,17 +1476,20 @@ Before presenting or handing the tenant to users, verify:
 
 ## 18. Browser E2E Validation
 
-The local acceptance used for this guide is intentionally gitignored and runs
-through the external Playwright CLI:
+The canonical acceptance is tracked and runs through the external Playwright
+CLI. Set the exact commit currently deployed to dev:
 
 ```bash
-scratch/node_modules/.bin/playwright test \
-  scratch/fresh-tenant-full-guide.spec.mjs \
-  --config=scratch/playwright.config.mjs --headed --workers=1
+cd apps/web
+TRANSMUTER_DEPLOYED_COMMIT=<deployed-dev-commit-sha> npx playwright test \
+  e2e/fresh-tenant-full-guide.spec.mjs \
+  --config=playwright.config.mjs --workers=1
 ```
 
-Credentials come from gitignored `scratch/test-credentials.json`; never add a
-password to this guide. Validated on deployed dev `e5a769d` on 2026-07-15:
+Credentials come from the gitignored repository-root `credentials.json`; never add a
+password to this guide. Use the current evidence and procedure in the
+[Platform Admin User-Guide Validation Runbook](platform-admin-user-guide-validation-runbook.md).
+The following July 2026 result is retained as historical evidence:
 
 | Area | Result |
 |---|---:|

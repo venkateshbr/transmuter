@@ -4,14 +4,32 @@ import { AuthService } from '../../core/services/auth.service';
 import { ApiService } from '../../core/services/api.service';
 import { FormsModule } from '@angular/forms';
 import { OPERATING_MODEL_ROLES, type OperatingModelPermission } from '../../core/rbac/operating-model-permissions';
+import { FinancialConfigurationComponent } from './financial-configuration/financial-configuration.component';
 
 const DEFAULT_ROLE_IDS = OPERATING_MODEL_ROLES.map(role => role.id);
 const DEFAULT_REBASELINE_ROLES = ['transformation_office', 'finance_lead', 'pmo_lead'];
 
+interface MicrosoftReadiness {
+  configured: boolean;
+  platform_configured: boolean;
+  tenant_directory_configured: boolean;
+  tenant_directory_id: string | null;
+  environment: string;
+  deployment_schema: string;
+  expected_redirect_uri: string | null;
+  required_scopes: string[];
+  connection_status: string;
+  connected: boolean;
+  consent_required: boolean;
+  reconnect_reason: string | null;
+  configuration_error_code: string | null;
+  next_action: string;
+}
+
 @Component({
   selector: 'app-admin',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, FinancialConfigurationComponent],
   template: `
     <div class="p-8 space-y-10 animate-fade-in" style="background:var(--t-bg)">
       
@@ -32,8 +50,8 @@ const DEFAULT_REBASELINE_ROLES = ['transformation_office', 'finance_lead', 'pmo_
       </div>
 
       <!-- Admin Navigation -->
-      <div class="border-b border-[var(--t-border)]">
-        <nav class="-mb-px flex space-x-8">
+      <div class="overflow-x-auto border-b border-[var(--t-border)]">
+        <nav class="-mb-px flex min-w-max space-x-8">
           @for (tab of visibleTabs(); track tab.label) {
             <button
               type="button"
@@ -212,6 +230,178 @@ const DEFAULT_REBASELINE_ROLES = ['transformation_office', 'finance_lead', 'pmo_
                     </p>
                   </div>
                 }
+              </section>
+            </div>
+          }
+
+          @if (activeTab === 'Microsoft 365') {
+            <div class="card overflow-hidden">
+              <section class="border-b border-[var(--t-border)] bg-[var(--t-primary)] p-8 text-white">
+                <p class="text-[10px] font-black uppercase tracking-widest text-[var(--t-blue-light)]">Tenant integration</p>
+                <h3 class="mt-2 text-2xl font-black">Microsoft 365 organizer</h3>
+                <p class="mt-2 max-w-2xl text-sm leading-6 text-white/75">
+                  Authorize one Microsoft account for this tenant. Transmuter uses this organizer for Teams invitations,
+                  calendar updates, meeting lifecycle operations, and transcript synchronization.
+                </p>
+              </section>
+
+              <section class="grid gap-6 p-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
+                <div class="space-y-5">
+                  @if (microsoftIntegrationMessage()) {
+                    <div role="status" aria-live="polite" class="border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm font-bold text-emerald-600">
+                      {{ microsoftIntegrationMessage() }}
+                    </div>
+                  }
+                  @if (microsoftIntegrationError()) {
+                    <div role="alert" class="border border-red-500/30 bg-red-500/10 p-4 text-sm font-bold text-red-500">
+                      {{ microsoftIntegrationError() }}
+                    </div>
+                  }
+
+                  @if (microsoftReadiness(); as readiness) {
+                    <section data-testid="microsoft-readiness" class="border border-[var(--t-border)] bg-[var(--t-surface)] p-5" aria-labelledby="microsoft-readiness-title">
+                      <div class="flex flex-wrap items-start justify-between gap-4">
+                        <div>
+                          <p class="text-[10px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Deployment readiness</p>
+                          <h4 id="microsoft-readiness-title" class="mt-1 text-lg font-black text-[var(--t-text-primary)]">
+                            {{ microsoftReadinessHeadline(readiness) }}
+                          </h4>
+                          <p class="mt-2 text-sm leading-6 text-[var(--t-text-secondary)]">{{ microsoftNextAction(readiness) }}</p>
+                        </div>
+                        <span class="border px-3 py-2 text-[10px] font-black uppercase tracking-widest"
+                          [class.border-emerald-700]="readiness.connected"
+                          [class.text-emerald-700]="readiness.connected"
+                          [class.dark:text-emerald-300]="readiness.connected"
+                          [class.border-amber-700]="!readiness.connected"
+                          [class.text-amber-700]="!readiness.connected"
+                          [class.dark:text-amber-300]="!readiness.connected">
+                          {{ microsoftStatusLabel(readiness.connection_status) }}
+                        </span>
+                      </div>
+                      <dl class="mt-5 grid gap-4 border-t border-[var(--t-border)] pt-5 md:grid-cols-2">
+                        <div>
+                          <dt class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Environment / schema</dt>
+                          <dd class="mt-1 break-all text-xs font-bold text-[var(--t-text-primary)]">{{ readiness.environment }} / {{ readiness.deployment_schema }}</dd>
+                        </div>
+                        <div>
+                          <dt class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Platform application</dt>
+                          <dd class="mt-1 text-xs font-bold text-[var(--t-text-primary)]">{{ readiness.platform_configured ? 'Managed and ready' : 'Operator action required' }}</dd>
+                          @if (readiness.configuration_error_code && readiness.configuration_error_code !== 'missing_tenant_directory') {
+                            <dd class="mt-1 text-[10px] text-[var(--t-text-secondary)]">Code: {{ microsoftStatusLabel(readiness.configuration_error_code) }}</dd>
+                          }
+                        </div>
+                        <div class="md:col-span-2">
+                          <dt class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Exact redirect URI</dt>
+                          <dd class="mt-1 break-all font-mono text-xs text-[var(--t-text-primary)]">{{ readiness.expected_redirect_uri || 'Unavailable until APP_PUBLIC_URL is valid' }}</dd>
+                        </div>
+                        <div class="md:col-span-2">
+                          <dt class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Required delegated scopes</dt>
+                          <dd class="mt-2 flex flex-wrap gap-2">
+                            @for (scope of readiness.required_scopes; track scope) {
+                              <code class="border border-[var(--t-border)] bg-[var(--t-surface-raised)] px-2 py-1 text-[10px] text-[var(--t-text-primary)]">{{ scope }}</code>
+                            }
+                          </dd>
+                        </div>
+                      </dl>
+                    </section>
+
+                    <section class="border border-[var(--t-border)] bg-[var(--t-surface-raised)] p-5" aria-labelledby="microsoft-directory-title">
+                      <div class="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+                        <div class="min-w-0 flex-1">
+                          <p class="text-[10px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Tenant-owned configuration</p>
+                          <h4 id="microsoft-directory-title" class="mt-1 text-lg font-black text-[var(--t-text-primary)]">Microsoft Entra directory</h4>
+                          <p class="mt-2 max-w-2xl text-sm leading-6 text-[var(--t-text-secondary)]">
+                            Enter the Directory (tenant) ID from this customer's Microsoft Entra overview. Transmuter verifies this exact directory during organizer consent. Application credentials, callback and permissions remain centrally managed.
+                          </p>
+                          <label for="microsoft-directory-id" class="mt-4 block text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Directory (tenant) ID</label>
+                          <input
+                            id="microsoft-directory-id"
+                            type="text"
+                            inputmode="text"
+                            autocomplete="off"
+                            spellcheck="false"
+                            maxlength="36"
+                            [ngModel]="microsoftTenantDirectoryId()"
+                            (ngModelChange)="microsoftTenantDirectoryId.set($event)"
+                            [disabled]="microsoftIntegrationMutating() || !!microsoftConnection()"
+                            aria-describedby="microsoft-directory-help"
+                            placeholder="00000000-0000-0000-0000-000000000000"
+                            class="mt-2 w-full border border-[var(--t-border)] bg-[var(--t-surface)] px-3 py-2 font-mono text-sm text-[var(--t-text-primary)] outline-none focus:border-[var(--t-accent)] disabled:cursor-not-allowed disabled:opacity-60"
+                          />
+                          <p id="microsoft-directory-help" class="mt-2 text-xs leading-5 text-[var(--t-text-secondary)]">
+                            @if (microsoftConnection()) {
+                              Disconnect the organizer before changing the directory. Existing Microsoft event ownership is not transferred automatically.
+                            } @else {
+                              Saving a different directory cancels any unfinished authorization attempt for this tenant.
+                            }
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          (click)="saveMicrosoftTenantDirectory()"
+                          [disabled]="microsoftIntegrationMutating() || !!microsoftConnection() || !microsoftTenantDirectoryId().trim()"
+                          class="btn-primary text-xs"
+                          aria-label="Save Microsoft Entra directory ID">
+                          {{ microsoftIntegrationMutating() ? 'Saving...' : 'Save directory' }}
+                        </button>
+                      </div>
+                    </section>
+                  }
+
+                  @if (microsoftConnection(); as connection) {
+                    <div class="border border-[var(--t-border)] bg-[var(--t-surface-raised)] p-6">
+                      <div class="flex flex-col justify-between gap-5 md:flex-row md:items-start">
+                        <div>
+                          <p class="text-[10px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Authorized organizer</p>
+                          <p class="mt-2 break-all text-xl font-black text-[var(--t-text-primary)]">{{ connection.organizer_email }}</p>
+                          <p class="mt-2 text-xs text-[var(--t-text-secondary)]">
+                            Connected {{ connection.updated_at | date:'medium' }} · Tokens are encrypted at rest and are never displayed.
+                          </p>
+                        </div>
+                        <span
+                          class="border px-3 py-2 text-[10px] font-black uppercase tracking-widest"
+                          [class.border-emerald-700]="connection.effective_status === 'connected'"
+                          [class.text-emerald-700]="connection.effective_status === 'connected'"
+                          [class.dark:text-emerald-300]="connection.effective_status === 'connected'"
+                          [class.border-amber-700]="connection.effective_status !== 'connected'"
+                          [class.text-amber-700]="connection.effective_status !== 'connected'"
+                          [class.dark:text-amber-300]="connection.effective_status !== 'connected'">
+                          {{ microsoftStatusLabel(connection.effective_status || connection.sync_status) }}
+                        </span>
+                      </div>
+
+                      <div class="mt-6 flex flex-wrap gap-3 border-t border-[var(--t-border)] pt-5">
+                        <button type="button" (click)="connectMicrosoft()" [disabled]="microsoftIntegrationMutating()" class="btn-primary text-xs" aria-label="Reconnect Microsoft 365 organizer">
+                          {{ microsoftIntegrationMutating() ? 'Opening Microsoft...' : 'Reconnect organizer' }}
+                        </button>
+                        <button type="button" (click)="disconnectMicrosoft(connection.id)" [disabled]="microsoftIntegrationMutating()" class="border border-red-500/40 px-4 py-2 text-xs font-black uppercase tracking-widest text-red-500 hover:bg-red-500/10 disabled:opacity-40" aria-label="Disconnect Microsoft 365 organizer">
+                          Disconnect
+                        </button>
+                      </div>
+                    </div>
+                  } @else if (microsoftIntegrationLoading()) {
+                    <div class="border border-[var(--t-border)] bg-[var(--t-surface-raised)] p-6 text-sm text-[var(--t-text-secondary)]">Loading Microsoft 365 status...</div>
+                  } @else {
+                    <div class="border border-[var(--t-border)] bg-[var(--t-surface-raised)] p-6">
+                      <p class="text-lg font-black text-[var(--t-text-primary)]">No organizer connected</p>
+                      <p class="mt-2 max-w-xl text-sm leading-6 text-[var(--t-text-secondary)]">
+                        Teams invitations and Microsoft transcript synchronization stay unavailable until an administrator authorizes the tenant organizer.
+                      </p>
+                      <button type="button" (click)="connectMicrosoft()" [disabled]="microsoftIntegrationMutating() || !microsoftProviderConfigured()" class="btn-primary mt-5 text-xs" aria-label="Connect Microsoft 365 organizer">
+                        {{ microsoftIntegrationMutating() ? 'Opening Microsoft...' : 'Connect Microsoft 365' }}
+                      </button>
+                    </div>
+                  }
+                </div>
+
+                <aside class="border-l-4 border-[var(--t-blue-light)] bg-[var(--t-surface-raised)] p-5">
+                  <p class="text-[10px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Credential policy</p>
+                  <ul class="mt-4 space-y-3 text-xs leading-5 text-[var(--t-text-secondary)]">
+                    <li>One organizer identity is shared by all Microsoft meeting workflows in this tenant.</li>
+                    <li>Access and refresh tokens are encrypted and isolated by tenant, environment, schema, and OAuth client.</li>
+                    <li>Meeting users can schedule Teams events but cannot view, replace, or disconnect credentials.</li>
+                  </ul>
+                </aside>
               </section>
             </div>
           }
@@ -667,345 +857,7 @@ const DEFAULT_REBASELINE_ROLES = ['transformation_office', 'finance_lead', 'pmo_
           }
 
           @if (activeTab === 'Financial Configuration') {
-            <div class="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
-              <div class="card p-8 xl:col-span-2">
-                <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
-                  <div>
-                    <h3 class="text-lg font-bold text-[var(--t-text-primary)]">Financial Metric Engine</h3>
-                    <p class="mt-1 text-[10px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Tenant-owned metrics, scenarios, currency, and fiscal calendar</p>
-                  </div>
-                  <div class="flex flex-wrap items-end gap-3">
-                    <label class="grid gap-1">
-                      <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Currency</span>
-                      <input class="input-field w-24 py-2 text-xs uppercase" [ngModel]="reportingSettings().reporting_currency" (ngModelChange)="updateReportingCurrency($event)" [disabled]="reportingSettingsSaving()" maxlength="3" aria-label="Reporting currency">
-                    </label>
-                    <label class="grid gap-1">
-                      <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Fiscal Start</span>
-                      <select class="input-field w-36 py-2 text-xs" [ngModel]="reportingSettings().fiscal_year_start_month" (ngModelChange)="updateFiscalStartMonth($event)" [disabled]="reportingSettingsSaving()" aria-label="Fiscal year start month">
-                        @for (month of fiscalMonths; track month.value) {
-                          <option [ngValue]="month.value">{{ month.label }}</option>
-                        }
-                      </select>
-                    </label>
-                    <label class="grid gap-1">
-                      <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Inflation Mode</span>
-                      <select class="input-field w-44 py-2 text-xs" [ngModel]="reportingSettings().recurring_cost_inflation_mode || 'manual_entry'" (ngModelChange)="updateInflationMode($event)" [disabled]="reportingSettingsSaving()" aria-label="Recurring cost inflation mode">
-                        <option value="manual_entry">Manual Entry</option>
-                        <option value="optional_per_line">Optional Per Line</option>
-                        <option value="default_on">Default On</option>
-                      </select>
-                    </label>
-                    <label class="grid gap-1">
-                      <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Default Inflation %</span>
-                      <input type="number" min="0" max="100" step="0.01" class="input-field w-32 py-2 text-xs" [ngModel]="reportingSettings().default_annual_inflation_rate_pct || 0" (ngModelChange)="updateDefaultInflationRate($event)" [disabled]="reportingSettingsSaving() || reportingSettings().recurring_cost_inflation_mode === 'manual_entry'" aria-label="Default annual recurring cost inflation percent">
-                    </label>
-                    <label class="flex items-center gap-2 pb-2 text-[10px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">
-                      <input type="checkbox" [checked]="reportingSettings().allow_cost_line_inflation_override !== false" (change)="updateAllowInflationOverride($any($event.target).checked)" [disabled]="reportingSettingsSaving() || reportingSettings().recurring_cost_inflation_mode === 'manual_entry'" aria-label="Allow cost line inflation override">
-                      Line Override
-                    </label>
-                    <button type="button" class="btn-primary px-4 py-2 text-[10px]" [disabled]="reportingSettingsSaving()" (click)="saveReportingSettings()" aria-label="Save reporting settings">{{ reportingSettingsSaving() ? 'Saving...' : 'Save Settings' }}</button>
-                  </div>
-                </div>
-                @if (reportingSettingsMessage()) {
-                  <p class="mb-4 text-xs font-bold text-emerald-600">{{ reportingSettingsMessage() }}</p>
-                }
-                @if (reportingSettingsError()) {
-                  <p class="mb-4 text-xs font-bold text-red-500">{{ reportingSettingsError() }}</p>
-                }
-
-                <div class="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]">
-                  <section class="border border-[var(--t-border)]">
-                    <div class="flex items-center justify-between gap-3 border-b border-[var(--t-border)] bg-[var(--t-surface-raised)] px-4 py-3">
-                      <div>
-                        <p class="text-xs font-black uppercase tracking-widest text-[var(--t-accent)]">Metric Definitions</p>
-                        <p class="mt-1 text-[10px] text-[var(--t-text-tertiary)]">{{ metricDefinitions().length }} configured metrics</p>
-                      </div>
-                      <button type="button" class="btn-secondary px-3 py-2 text-[10px]" (click)="addMetricDefinition()" aria-label="Add metric definition">Add Metric</button>
-                    </div>
-                    <div class="divide-y divide-[var(--t-border)]">
-                      @for (metric of metricDefinitions(); track metric.id || metric.key) {
-                        <div class="grid gap-3 p-4 lg:grid-cols-[1fr_120px_120px_120px_auto] lg:items-end">
-                          <label class="grid gap-1">
-                            <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Label</span>
-                            <input class="input-field py-2 text-xs font-bold" [ngModel]="metric.label" (ngModelChange)="metric.label = $event" aria-label="Metric definition label">
-                          </label>
-                          <label class="grid gap-1">
-                            <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Type</span>
-                            <select class="input-field py-2 text-xs" [ngModel]="metric.value_type" (ngModelChange)="metric.value_type = $event" aria-label="Metric value type">
-                              <option value="currency">Currency</option>
-                              <option value="percent">Percent</option>
-                              <option value="number">Number</option>
-                            </select>
-                          </label>
-                          <label class="grid gap-1">
-                            <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Aggregation</span>
-                            <select class="input-field py-2 text-xs" [ngModel]="metric.aggregation" (ngModelChange)="metric.aggregation = $event" aria-label="Metric aggregation">
-                              <option value="sum">Sum</option>
-                              <option value="avg">Average</option>
-                              <option value="last">Last</option>
-                              <option value="formula">Formula</option>
-                            </select>
-                          </label>
-                          <label class="grid gap-1">
-                            <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Benefit</span>
-                            <select class="input-field py-2 text-xs" [ngModel]="metric.benefit_class || ''" (ngModelChange)="updateMetricBenefitClass(metric, $event)" aria-label="Benefit class">
-                              <option value="">No</option>
-                              <option value="revenue">Revenue</option>
-                              <option value="margin">Margin</option>
-                              <option value="savings">Savings</option>
-                              <option value="avoidance">Avoidance</option>
-                              <option value="other">Other</option>
-                            </select>
-                          </label>
-                          <div class="flex items-center gap-2">
-                            <button type="button" class="btn-ghost px-3 py-2 text-[10px]" (click)="metric.is_active = !metric.is_active" [attr.aria-label]="'Toggle ' + metric.label">{{ metric.is_active ? 'Active' : 'Hidden' }}</button>
-                            <button type="button" class="btn-primary px-3 py-2 text-[10px]" (click)="saveMetricDefinition(metric)" aria-label="Save metric definition">Save</button>
-                          </div>
-                          @if (metric.aggregation === 'formula') {
-                            <label class="grid gap-1 lg:col-span-5">
-                              <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Formula</span>
-                              <input class="input-field py-2 text-xs font-mono" [ngModel]="metric.formula || ''" (ngModelChange)="metric.formula = $event || null" aria-label="Metric formula" placeholder="revenue_uplift / baseline_revenue * 100">
-                            </label>
-                          }
-                        </div>
-                      }
-                    </div>
-                  </section>
-
-                  <section class="border border-[var(--t-border)]">
-                    <div class="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--t-border)] bg-[var(--t-surface-raised)] px-4 py-3">
-                      <div>
-                        <p class="text-xs font-black uppercase tracking-widest text-[var(--t-accent)]">Annual Baselines</p>
-                        <p class="mt-1 text-[10px] text-[var(--t-text-tertiary)]">Tenant-wide original operating metrics</p>
-                      </div>
-                      <div class="flex items-end gap-2">
-                        <label class="grid gap-1">
-                          <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Fiscal Year</span>
-                          <input type="number" min="2020" max="2060" class="input-field w-28 py-2 text-xs" [ngModel]="tenantBaselineYear()" (ngModelChange)="setTenantBaselineYear($event)" aria-label="Tenant baseline fiscal year">
-                        </label>
-                        <button type="button" class="btn-primary px-3 py-2 text-[10px]" (click)="saveTenantAnnualBaselines()" aria-label="Save tenant annual baselines">Save</button>
-                      </div>
-                    </div>
-                    <div class="grid gap-3 p-4 md:grid-cols-2">
-                      @for (metric of tenantBaselineMetrics(); track metric.id || metric.key) {
-                        <label class="grid gap-1">
-                          <span class="truncate text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">{{ metric.label }}</span>
-                          <input
-                            type="number"
-                            class="input-field py-2 text-xs"
-                            [ngModel]="tenantBaselineValue(metric.id)"
-                            (ngModelChange)="setTenantBaselineValue(metric.id, $event)"
-                            [attr.aria-label]="'Tenant annual baseline for ' + metric.label">
-                        </label>
-                      }
-                    </div>
-                  </section>
-
-                  <section class="border border-[var(--t-border)]">
-                    <div class="flex items-center justify-between gap-3 border-b border-[var(--t-border)] bg-[var(--t-surface-raised)] px-4 py-3">
-                      <div>
-                        <p class="text-xs font-black uppercase tracking-widest text-[var(--t-accent)]">Scenarios</p>
-                        <p class="mt-1 text-[10px] text-[var(--t-text-tertiary)]">Plan, actual, baseline, and tenant-specific lanes</p>
-                      </div>
-                      <button type="button" class="btn-secondary px-3 py-2 text-[10px]" (click)="addScenarioDefinition()" aria-label="Add scenario">Add Scenario</button>
-                    </div>
-                    <div class="divide-y divide-[var(--t-border)]">
-                      @for (scenario of scenarioDefinitions(); track scenario.id || scenario.key) {
-                        <div class="grid gap-3 p-4 sm:grid-cols-[1fr_120px_auto] sm:items-end">
-                          <label class="grid gap-1">
-                            <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Label</span>
-                            <input class="input-field py-2 text-xs font-bold" [ngModel]="scenario.label" (ngModelChange)="scenario.label = $event" aria-label="Scenario label">
-                          </label>
-                          <label class="grid gap-1">
-                            <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Kind</span>
-                            <select class="input-field py-2 text-xs" [ngModel]="scenario.kind" (ngModelChange)="scenario.kind = $event" aria-label="Scenario kind">
-                              <option value="baseline">Baseline</option>
-                              <option value="plan">Plan</option>
-                              <option value="forecast">Forecast</option>
-                              <option value="actual">Actual</option>
-                            </select>
-                          </label>
-                          <div class="flex items-center gap-2">
-                            <button type="button" class="btn-ghost px-3 py-2 text-[10px]" (click)="scenario.is_active = !scenario.is_active" [attr.aria-label]="'Toggle ' + scenario.label">{{ scenario.is_active ? 'Active' : 'Hidden' }}</button>
-                            <button type="button" class="btn-primary px-3 py-2 text-[10px]" (click)="saveScenarioDefinition(scenario)" aria-label="Save scenario">Save</button>
-                          </div>
-                        </div>
-                      }
-                    </div>
-                  </section>
-
-                  <section class="border border-[var(--t-border)]">
-                    <div class="flex items-center justify-between gap-3 border-b border-[var(--t-border)] bg-[var(--t-surface-raised)] px-4 py-3">
-                      <div>
-                        <p class="text-xs font-black uppercase tracking-widest text-[var(--t-accent)]">Value Bridge Rows</p>
-                        <p class="mt-1 text-[10px] text-[var(--t-text-tertiary)]">Tenant-defined bridge lines for portfolio and initiative value reporting</p>
-                      </div>
-                      <button type="button" class="btn-secondary px-3 py-2 text-[10px]" (click)="addBridgeRowDefinition()" aria-label="Add value bridge row">Add Row</button>
-                    </div>
-                    <div class="divide-y divide-[var(--t-border)]">
-                      @for (row of bridgeRows(); track row.id || row.key) {
-                        <div class="grid gap-4 p-4">
-                          <div class="grid gap-3 lg:grid-cols-[1fr_150px_110px_100px_auto] lg:items-end">
-                            <label class="grid gap-1">
-                              <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Label</span>
-                              <input class="input-field py-2 text-xs font-bold" [ngModel]="row.label" (ngModelChange)="row.label = $event" aria-label="Bridge row label">
-                            </label>
-                            <label class="grid gap-1">
-                              <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Kind</span>
-                              <select class="input-field py-2 text-xs" [ngModel]="row.row_kind" (ngModelChange)="row.row_kind = $event" aria-label="Bridge row kind">
-                                <option value="metric_set">Metrics</option>
-                                <option value="cost_set">Costs</option>
-                                <option value="subtotal">Subtotal</option>
-                                <option value="net">Net</option>
-                              </select>
-                            </label>
-                            <label class="grid gap-1">
-                              <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Sign</span>
-                              <select class="input-field py-2 text-xs" [ngModel]="row.sign" (ngModelChange)="row.sign = numberValue($event)" aria-label="Bridge row sign">
-                                <option [ngValue]="1">Positive</option>
-                                <option [ngValue]="-1">Negative</option>
-                              </select>
-                            </label>
-                            <label class="grid gap-1">
-                              <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Order</span>
-                              <input type="number" class="input-field py-2 text-xs" [ngModel]="row.display_order" (ngModelChange)="row.display_order = numberValue($event)" aria-label="Bridge row display order">
-                            </label>
-                            <div class="flex items-center gap-2">
-                              <button type="button" class="btn-ghost px-3 py-2 text-[10px]" (click)="row.is_active = !row.is_active" [attr.aria-label]="'Toggle ' + row.label">{{ row.is_active ? 'Active' : 'Hidden' }}</button>
-                              <button type="button" class="btn-primary px-3 py-2 text-[10px]" (click)="saveBridgeRowDefinition(row)" aria-label="Save value bridge row">Save</button>
-                            </div>
-                          </div>
-
-                          @if (row.row_kind !== 'net') {
-                            <div class="grid gap-4 lg:grid-cols-2">
-                              <div class="border border-[var(--t-border)] bg-[var(--t-surface)] p-3">
-                                <p class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Metric Inputs</p>
-                                <div class="mt-3 grid gap-2 sm:grid-cols-2">
-                                  @for (metric of metricDefinitions(); track metric.id || metric.key) {
-                                    <label class="flex items-center gap-2 text-xs font-bold text-[var(--t-text-primary)]">
-                                      <input type="checkbox" [checked]="bridgeRowMetricSelected(row, metric.id)" (change)="toggleBridgeRowMetric(row, metric.id)" [attr.aria-label]="'Use metric ' + metric.label + ' in bridge row'">
-                                      <span>{{ metric.label }}</span>
-                                    </label>
-                                  }
-                                </div>
-                              </div>
-                              <div class="border border-[var(--t-border)] bg-[var(--t-surface)] p-3">
-                                <p class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Cost Category Inputs</p>
-                                <div class="mt-3 grid gap-2 sm:grid-cols-2">
-                                  @for (category of activeCostCategoryItems(); track category.key) {
-                                    <label class="flex items-center gap-2 text-xs font-bold text-[var(--t-text-primary)]">
-                                      <input type="checkbox" [checked]="bridgeRowCostCategorySelected(row, category.id)" (change)="toggleBridgeRowCostCategory(row, category.id)" [attr.aria-label]="'Use cost category ' + category.label + ' in bridge row'">
-                                      <span>{{ category.label }}</span>
-                                    </label>
-                                  }
-                                </div>
-                              </div>
-                            </div>
-                          }
-                        </div>
-                      }
-                    </div>
-                  </section>
-
-                  <section class="border border-[var(--t-border)]">
-                    <div class="flex items-center justify-between gap-3 border-b border-[var(--t-border)] bg-[var(--t-surface-raised)] px-4 py-3">
-                      <div>
-                        <p class="text-xs font-black uppercase tracking-widest text-[var(--t-accent)]">Line Attribute Registry</p>
-                        <p class="mt-1 text-[10px] text-[var(--t-text-tertiary)]">Reusable fields for benefit and cost lines</p>
-                      </div>
-                      <button type="button" class="btn-secondary px-3 py-2 text-[10px]" (click)="addAttributeDefinition()" aria-label="Add financial line attribute">Add Attribute</button>
-                    </div>
-                    <div class="divide-y divide-[var(--t-border)]">
-                      @for (attribute of attributeDefinitions(); track attribute.id || attribute.key) {
-                        <div class="grid gap-3 p-4 lg:grid-cols-[1fr_130px_130px_90px_auto] lg:items-end">
-                          <label class="grid gap-1">
-                            <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Label</span>
-                            <input class="input-field py-2 text-xs font-bold" [ngModel]="attribute.label" (ngModelChange)="attribute.label = $event" aria-label="Attribute label">
-                          </label>
-                          <label class="grid gap-1">
-                            <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Applies To</span>
-                            <select class="input-field py-2 text-xs" [ngModel]="attribute.entity_type" (ngModelChange)="attribute.entity_type = $event" aria-label="Attribute entity type">
-                              <option value="benefit_line">Benefit Lines</option>
-                              <option value="cost_line">Cost Lines</option>
-                            </select>
-                          </label>
-                          <label class="grid gap-1">
-                            <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Value Type</span>
-                            <select class="input-field py-2 text-xs" [ngModel]="attribute.value_type" (ngModelChange)="attribute.value_type = $event" aria-label="Attribute value type">
-                              <option value="text">Text</option>
-                              <option value="number">Number</option>
-                              <option value="currency">Currency</option>
-                              <option value="percent">Percent</option>
-                              <option value="date">Date</option>
-                              <option value="select">Select</option>
-                              <option value="boolean">Boolean</option>
-                            </select>
-                          </label>
-                          <label class="grid gap-1">
-                            <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Order</span>
-                            <input type="number" class="input-field py-2 text-xs" [ngModel]="attribute.display_order" (ngModelChange)="attribute.display_order = numberValue($event)" aria-label="Attribute display order">
-                          </label>
-                          <div class="flex items-center gap-2">
-                            <button type="button" class="btn-ghost px-3 py-2 text-[10px]" (click)="attribute.is_required = !attribute.is_required" [attr.aria-label]="'Toggle required for ' + attribute.label">{{ attribute.is_required ? 'Required' : 'Optional' }}</button>
-                            <button type="button" class="btn-ghost px-3 py-2 text-[10px]" (click)="attribute.is_active = !attribute.is_active" [attr.aria-label]="'Toggle ' + attribute.label">{{ attribute.is_active ? 'Active' : 'Hidden' }}</button>
-                            <button type="button" class="btn-primary px-3 py-2 text-[10px]" (click)="saveAttributeDefinition(attribute)" aria-label="Save attribute definition">Save</button>
-                          </div>
-                          @if (attribute.value_type === 'select') {
-                            <label class="grid gap-1 lg:col-span-5">
-                              <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Select Options</span>
-                              <input class="input-field py-2 text-xs" [ngModel]="attributeOptionsText(attribute)" (ngModelChange)="setAttributeOptionsText(attribute, $event)" aria-label="Attribute select options" placeholder="Option A, Option B, Option C">
-                            </label>
-                          }
-                        </div>
-                      }
-                    </div>
-                  </section>
-                </div>
-              </div>
-
-              <div class="card p-8 xl:col-span-2">
-                <div class="mb-6 flex items-start justify-between gap-4">
-                  <div>
-                    <h3 class="text-lg font-bold text-[var(--t-text-primary)]">Cost Categories</h3>
-                    <p class="mt-1 text-[10px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Engine-owned taxonomy for initiative cost lines and bridge rows</p>
-                  </div>
-                  <button type="button" class="btn-secondary px-4 py-2 text-[10px]" (click)="addCostCategoryDefinition()" aria-label="Add cost category">Add Category</button>
-                </div>
-                <div class="divide-y divide-[var(--t-border)] border border-[var(--t-border)]">
-                  @for (category of costCategories(); track category.id || category.key) {
-                    <div class="grid gap-3 p-4 lg:grid-cols-[1fr_140px_140px_90px_auto] lg:items-end">
-                      <label class="grid gap-1">
-                        <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Label</span>
-                        <input class="input-field py-2 text-xs font-bold" [ngModel]="category.label" (ngModelChange)="category.label = $event" aria-label="Cost category label">
-                      </label>
-                      <label class="grid gap-1">
-                        <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Group</span>
-                        <input class="input-field py-2 text-xs" [ngModel]="category.group_key || ''" (ngModelChange)="category.group_key = $event || null" aria-label="Cost category group">
-                      </label>
-                      <label class="grid gap-1">
-                        <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Rollup</span>
-                        <select class="input-field py-2 text-xs" [ngModel]="category.rollup_type || ''" (ngModelChange)="category.rollup_type = $event || null" aria-label="Cost category rollup">
-                          <option value="">Unclassified</option>
-                          <option value="recurring_cost">Recurring</option>
-                          <option value="one_off_cost">One-time</option>
-                          <option value="total_cost">Total cost</option>
-                        </select>
-                      </label>
-                      <label class="grid gap-1">
-                        <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Order</span>
-                        <input type="number" class="input-field py-2 text-xs" [ngModel]="category.display_order" (ngModelChange)="category.display_order = numberValue($event)" aria-label="Cost category display order">
-                      </label>
-                      <div class="flex items-center gap-2">
-                        <button type="button" class="btn-ghost px-3 py-2 text-[10px]" (click)="category.is_active = !category.is_active" [attr.aria-label]="'Toggle ' + category.label">
-                          {{ category.is_active ? 'Active' : 'Hidden' }}
-                        </button>
-                        <button type="button" class="btn-primary px-3 py-2 text-[10px]" (click)="saveCostCategoryDefinition(category)" aria-label="Save cost category">Save</button>
-                      </div>
-                    </div>
-                  }
-                </div>
-              </div>
-            </div>
+            <app-financial-configuration />
           }
 
           @if (activeTab === 'Dashboard Configuration') {
@@ -1032,6 +884,9 @@ const DEFAULT_REBASELINE_ROLES = ['transformation_office', 'finance_lead', 'pmo_
                       <span class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Menu Group</span>
                       <select class="input-field py-2 text-xs" [ngModel]="dashboard.menu_group" (ngModelChange)="dashboard.menu_group = $event" aria-label="Dashboard menu group">
                         <option value="dashboard">Dashboard menu</option>
+                        <option value="financial_operations">Financial Operations menu</option>
+                        <option value="transformation_management">Transformation Management menu</option>
+                        <option value="governance_cadence">Governance & Cadence menu</option>
                         <option value="primary">Primary nav</option>
                         <option value="hidden">Hidden</option>
                       </select>
@@ -1314,6 +1169,7 @@ export class AdminComponent implements OnInit {
   readonly tabs: Array<{ label: string; permissions: OperatingModelPermission[] }> = [
     { label: 'General', permissions: ['tenant_setup.manage'] },
     { label: 'Billing', permissions: ['tenant_setup.manage'] },
+    { label: 'Microsoft 365', permissions: ['tenant_setup.manage'] },
     { label: 'Data Cleanup', permissions: ['tenant_setup.manage'] },
     { label: 'Strategic Parameters', permissions: ['tenant_setup.manage'] },
     { label: 'Financial Configuration', permissions: ['financials.manage', 'tenant_setup.manage'] },
@@ -1335,6 +1191,13 @@ export class AdminComponent implements OnInit {
   billing = signal<any>({});
   setupStatus = signal<any>({ checks: [], completed: 0, total: 0 });
   billingError = signal<string | null>(null);
+  meetingIntegrations = signal<any>({ items: [], providers: [] });
+  microsoftReadiness = signal<MicrosoftReadiness | null>(null);
+  microsoftIntegrationLoading = signal(false);
+  microsoftIntegrationMutating = signal(false);
+  microsoftIntegrationMessage = signal<string | null>(null);
+  microsoftIntegrationError = signal<string | null>(null);
+  microsoftTenantDirectoryId = signal('');
   cleanupPreview = signal<any>({ object_counts: {}, preserved_objects: [] });
   cleanupResult = signal<any | null>(null);
   cleanupError = signal<string | null>(null);
@@ -1430,7 +1293,13 @@ export class AdminComponent implements OnInit {
   ngOnInit() {
     const visible = this.tabs.filter(tab => tab.permissions.some(permission => this.auth.hasPermission(permission)));
     this.visibleTabs.set(visible);
-    if (visible.length) this.openTab(visible[0].label);
+    const microsoftCallback = new URLSearchParams(window.location.search).get('microsoft_graph');
+    if (microsoftCallback && visible.some(tab => tab.label === 'Microsoft 365')) {
+      this.openTab('Microsoft 365');
+      this.applyMicrosoftCallbackMessage(microsoftCallback, new URLSearchParams(window.location.search).get('reason'));
+    } else if (visible.length) {
+      this.openTab(visible[0].label);
+    }
   }
 
   loadAll() {
@@ -1447,6 +1316,8 @@ export class AdminComponent implements OnInit {
       this.loadSetupStatus();
     } else if (tab === 'Billing') {
       this.loadBilling();
+    } else if (tab === 'Microsoft 365') {
+      this.loadMeetingIntegrations();
     } else if (tab === 'Data Cleanup') {
       this.loadCleanupPreview();
       this.loadInitiativeDeleteCandidates();
@@ -1455,10 +1326,6 @@ export class AdminComponent implements OnInit {
       this.loadWorkstreams();
       this.loadBusinessUnits();
       this.loadSettings();
-    } else if (tab === 'Financial Configuration') {
-      this.loadFinancialConfiguration();
-      this.loadFinancialEngineConfiguration();
-      this.loadFinancialGovernance();
     } else if (tab === 'Dashboard Configuration') {
       this.loadDashboardConfiguration();
     } else if (tab === 'Access Control') {
@@ -1495,6 +1362,156 @@ export class AdminComponent implements OnInit {
 
   loadBilling() {
     this.api.get<any>('/admin/billing').subscribe(res => this.billing.set(res));
+  }
+
+  loadMeetingIntegrations() {
+    this.microsoftIntegrationLoading.set(true);
+    this.microsoftIntegrationError.set(null);
+    this.microsoftReadiness.set(null);
+    this.api.get<MicrosoftReadiness>('/meeting-integrations/microsoft/readiness').subscribe({
+      next: readiness => {
+        this.microsoftReadiness.set(readiness);
+        this.microsoftTenantDirectoryId.set(readiness.tenant_directory_id || '');
+      },
+      error: err => {
+        this.microsoftIntegrationError.set(err.error?.detail || 'Could not load Microsoft 365 deployment readiness.');
+      },
+    });
+    this.api.get<any>('/meeting-integrations').subscribe({
+      next: res => {
+        this.meetingIntegrations.set(res || { items: [], providers: [] });
+        this.microsoftIntegrationLoading.set(false);
+      },
+      error: err => {
+        this.meetingIntegrations.set({ items: [], providers: [] });
+        this.microsoftIntegrationLoading.set(false);
+        this.microsoftIntegrationError.set(err.error?.detail || 'Could not load Microsoft 365 status.');
+      },
+    });
+  }
+
+  microsoftConnection(): any | null {
+    const connections = (this.meetingIntegrations()?.items || [])
+      .filter((item: any) => item.provider === 'microsoft_graph');
+    return connections.find((item: any) => item.effective_status === 'connected') || connections[0] || null;
+  }
+
+  microsoftProviderConfigured(): boolean {
+    if (this.microsoftReadiness()) return this.microsoftReadiness()?.configured === true;
+    return (this.meetingIntegrations()?.providers || [])
+      .some((item: any) => item.provider === 'microsoft_graph' && item.configured === true);
+  }
+
+  microsoftStatusLabel(status: string): string {
+    return String(status || 'not configured').replace(/_/g, ' ');
+  }
+
+  microsoftReadinessHeadline(readiness: MicrosoftReadiness): string {
+    if (!readiness.platform_configured) return 'Environment configuration required';
+    if (!readiness.tenant_directory_configured) return 'Tenant directory required';
+    if (readiness.connected) return 'Microsoft 365 is ready';
+    if (readiness.connection_status === 'reconnect_required') return 'Organizer reconnection required';
+    return 'Organizer authorization required';
+  }
+
+  microsoftNextAction(readiness: MicrosoftReadiness): string {
+    if (readiness.next_action === 'configure_environment') {
+      return 'Ask the development environment operator to correct the connector configuration, then refresh this page.';
+    }
+    if (readiness.next_action === 'configure_tenant_directory') {
+      return 'Enter and save this customer’s Microsoft Entra Directory (tenant) ID before authorizing an organizer.';
+    }
+    if (readiness.next_action === 'reconnect_organizer') {
+      return `Reconnect the tenant organizer${readiness.reconnect_reason ? ` (${this.microsoftStatusLabel(readiness.reconnect_reason)})` : ''}.`;
+    }
+    if (readiness.next_action === 'authorize_organizer') {
+      return 'Connect a tenant organizer and approve the exact delegated scopes shown below.';
+    }
+    return 'No action is required. The deployment configuration and tenant organizer consent are current.';
+  }
+
+  connectMicrosoft() {
+    if (this.microsoftIntegrationMutating()) return;
+    this.microsoftIntegrationMutating.set(true);
+    this.microsoftIntegrationError.set(null);
+    this.microsoftIntegrationMessage.set(null);
+    this.api.post<any>('/meeting-integrations/microsoft/oauth/start', {}).subscribe({
+      next: res => {
+        if (res.authorization_url) {
+          window.location.href = res.authorization_url;
+          return;
+        }
+        this.microsoftIntegrationMutating.set(false);
+        this.microsoftIntegrationError.set(res.detail || 'Microsoft OAuth is not configured.');
+      },
+      error: err => {
+        this.microsoftIntegrationMutating.set(false);
+        this.microsoftIntegrationError.set(err.error?.detail || 'Could not start Microsoft OAuth.');
+      },
+    });
+  }
+
+  saveMicrosoftTenantDirectory(): void {
+    if (this.microsoftIntegrationMutating()) return;
+    this.microsoftIntegrationMutating.set(true);
+    this.microsoftIntegrationError.set(null);
+    this.microsoftIntegrationMessage.set(null);
+    this.api.put<MicrosoftReadiness>('/meeting-integrations/microsoft/configuration', {
+      directory_tenant_id: this.microsoftTenantDirectoryId().trim(),
+    }).subscribe({
+      next: readiness => {
+        this.microsoftReadiness.set(readiness);
+        this.microsoftTenantDirectoryId.set(readiness.tenant_directory_id || '');
+        this.microsoftIntegrationMutating.set(false);
+        this.microsoftIntegrationMessage.set('Microsoft Entra directory saved for this tenant.');
+        this.loadMeetingIntegrations();
+      },
+      error: err => {
+        this.microsoftIntegrationMutating.set(false);
+        this.microsoftIntegrationError.set(err.error?.detail || 'Could not save the Microsoft Entra directory.');
+      },
+    });
+  }
+
+  disconnectMicrosoft(connectionId: string) {
+    if (this.microsoftIntegrationMutating()) return;
+    const confirmed = window.confirm(
+      'Disconnect the tenant Microsoft organizer? New Teams invitations and transcript synchronization will stop until an administrator reconnects Microsoft 365.'
+    );
+    if (!confirmed) return;
+    this.microsoftIntegrationMutating.set(true);
+    this.microsoftIntegrationError.set(null);
+    this.microsoftIntegrationMessage.set(null);
+    this.api.delete(`/meeting-integrations/microsoft/${connectionId}`).subscribe({
+      next: () => {
+        this.microsoftIntegrationMutating.set(false);
+        this.microsoftIntegrationMessage.set('Microsoft 365 organizer disconnected.');
+        this.loadMeetingIntegrations();
+      },
+      error: err => {
+        this.microsoftIntegrationMutating.set(false);
+        this.microsoftIntegrationError.set(err.error?.detail || 'Could not disconnect Microsoft 365.');
+      },
+    });
+  }
+
+  private applyMicrosoftCallbackMessage(status: string, reason: string | null): void {
+    if (status === 'connected') {
+      this.microsoftIntegrationMessage.set('Microsoft 365 organizer connected. All tenant Teams workflows will use this account.');
+      return;
+    }
+    if (status === 'cancelled') {
+      this.microsoftIntegrationError.set('Microsoft authorization was cancelled.');
+      return;
+    }
+    const reasonLabels: Record<string, string> = {
+      configuration_error: 'Microsoft Graph is not configured for this environment.',
+      consent_invalid: 'Microsoft consent was incomplete or the organizer account could not be verified.',
+      connection_failed: 'The Microsoft organizer credentials could not be stored.',
+      provider_error: 'Microsoft returned an authorization error.',
+      invalid_callback: 'The Microsoft authorization response could not be verified.',
+    };
+    this.microsoftIntegrationError.set(reasonLabels[reason || ''] || 'Microsoft authorization failed.');
   }
 
   loadSetupStatus() {

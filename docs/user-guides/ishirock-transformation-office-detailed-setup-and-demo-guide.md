@@ -1,5 +1,11 @@
 # Ishirock Transformation Office Detailed Setup And Demo Guide
 
+Last reviewed: 2026-08-05
+
+Validation boundary: Ishirock is a separate worked tenant and is not part of
+the current deterministic ACME release suite. Confirm its data in the target
+environment before using record-specific values.
+
 This guide is a complete end-to-end walkthrough for setting up and demonstrating
 the `ishirock` transformation tenant in Transmuter using
 `Initiative_Portfolio_Anonymised.xlsx` as the business source of truth.
@@ -141,7 +147,7 @@ actual realization entries, dashboards, and meeting cadence.
 | `/financials/bankable-plan` | Finance Lead / PMO Lead | Transformation Office Director | Locks approved plans and shows rebaseline history. |
 | `/financials/benefit-tracking` | Benefits Controller | Finance Lead, Business Benefit Owners | Records realized benefit ledger rows and compares actuals to locked plan. |
 | `/financials/waterline` | Transformation Office Director / Finance Lead | Workstream Leads | Freezes workstream targets and tracks delivery above or below target. |
-| `/progress`, `/pmo`, `/meetings` | PMO Lead | Initiative Owners, Workstream Leads | Runs milestones, actions, status, risks, governance, and meeting cadence. |
+| `/progress`, `/pmo/governance`, `/pmo/kpis`, `/pmo/risks`, `/meetings` | PMO Lead | Initiative Owners, Workstream Leads | Runs milestones, actions, status, risks, governance, and meeting cadence. |
 | `/reports/control-tower` | Transformation Office Director | Executive Sponsor, Finance Lead, PMO Lead | Management meeting view combining value, progress, risk, blockers, and decisions. |
 
 ### Data ownership rules
@@ -590,7 +596,9 @@ Screens:
 - Initiative **Risks**
 - Initiative **Status**
 - `/progress`
-- `/pmo`
+- `/pmo/governance`
+- `/pmo/kpis`
+- `/pmo/risks`
 
 Validation:
 

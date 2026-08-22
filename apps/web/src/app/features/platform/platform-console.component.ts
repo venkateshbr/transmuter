@@ -187,8 +187,9 @@ import { ApiService } from '../../core/services/api.service';
               <p class="text-[10px] font-black uppercase tracking-[0.28em] text-red-500">Destructive cleanup</p>
               <h2 id="delete-tenant-title" class="mt-3 text-2xl font-black">Delete tenant data</h2>
               <p class="mt-3 text-sm leading-6 text-[var(--t-text-secondary)]">
-                This permanently deletes the tenant, users, initiatives, financials, meetings, risks, KPIs,
-                billing records, and related tenant data. This is intended only for demo cleanup.
+                This permanently deletes the organization and all tenant-owned transactional, master,
+                configuration, financial, meeting, integration, billing, audit, and user data. The database
+                deletion is atomic and cannot be undone.
               </p>
 
               <div class="mt-5 border border-[var(--t-border)] bg-[var(--t-surface-raised)] p-4">
@@ -243,9 +244,17 @@ import { ApiService } from '../../core/services/api.service';
               </div>
 
               @if (deleteResult()) {
-                <div class="mt-4 border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm font-bold text-emerald-600">
-                  Tenant deleted. Organization row: {{ deleteResult().organization_deleted }}. Auth users deleted: {{ deleteResult().auth_users_deleted }}.
-                </div>
+                @if (deleteResult().cleanup_status === 'complete') {
+                  <div class="mt-4 border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm font-bold text-emerald-600">
+                    Tenant deleted. Database data was removed atomically. Organization row: {{ deleteResult().organization_deleted }}.
+                    Auth users deleted: {{ deleteResult().auth_users_deleted }}.
+                  </div>
+                } @else {
+                  <div class="mt-4 border border-amber-500/30 bg-amber-500/10 p-3 text-sm font-bold text-amber-600">
+                    Tenant database data was deleted, but {{ deleteResult().auth_user_errors?.length || 0 }} Auth user
+                    account(s) require administrator follow-up. No tenant database rows remain.
+                  </div>
+                }
               }
             </div>
 
@@ -297,6 +306,10 @@ export class PlatformConsoleComponent implements OnInit {
     status_updates: 'Status updates',
     audit_and_ai: 'Audit and AI',
     master_data: 'Master data',
+    integrations: 'Integrations',
+    dashboards: 'Dashboard settings',
+    documents: 'Portfolio documents',
+    other: 'Other tenant data',
   };
 
   ngOnInit(): void {

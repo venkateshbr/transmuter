@@ -91,9 +91,42 @@ are populated.
 | `LANGFUSE_SECRET_KEY` | No | Empty | Langfuse tracing secret key. |
 | `LANGFUSE_PUBLIC_KEY` | No | Empty | Langfuse tracing public key. |
 | `LANGFUSE_HOST` | No | `https://cloud.langfuse.com` | Langfuse host URL. |
+| `TRANSMUTER_AI_RUNTIME` | No | `transmuter_basic` | Server-selected Transmuter AI runtime: `transmuter_basic` or `hermes_agent`. The browser cannot select it. |
+| `HERMES_BASE_URL` | Hermes only | Empty locally; `http://hermes:8642` in Hostinger Compose | Private Hermes Responses-compatible API base URL. |
+| `HERMES_API_SERVER_KEY` | Hermes only | Empty | Shared key configured on the Hermes API server; Compose maps it to the API client's `HERMES_API_KEY`. |
+| `HERMES_MODEL` | No | `Transmuter AI` | Model/profile name sent to the private Hermes Responses API. |
+| `HERMES_TIMEOUT_SECONDS` | No | `45` | Hermes response timeout. |
+| `HERMES_MAX_RETRIES` | No | `2` | Bounded retries for transient Hermes failures. |
+| `HERMES_FALLBACK_TO_BASIC` | No | `true` | Gracefully use built-in Transmuter AI when Hermes is unavailable or returns unsafe output. |
+| `HERMES_TOOL_TOKEN` | Hermes only | Empty | Private bearer token shared only by the API broker and Hermes MCP bridge. Use at least 32 random characters. |
+| `HERMES_CONTEXT_SIGNING_SECRET` | Hermes only | Empty | Dedicated secret used to encrypt per-turn tenant/user authority references. Use at least 32 random characters. |
+| `HERMES_CONTEXT_TTL_SECONDS` | No | `900` | Validity window for an encrypted Hermes tool context; allowed range is 60-3600 seconds. |
+| `HERMES_OPENROUTER_API_KEY` | Hermes only | Falls back to `OPENROUTER_API_KEY` in Compose | Optional distinct OpenRouter key for the Hermes container. |
+| `COMPOSE_PROFILES` | Hermes deployment only | Empty | Set to `hermes` to start the optional Hermes service in Hostinger Compose. |
 
 Security rule: never send raw PII to external LLM APIs. Mask email, phone, and
 display names before tool or model calls.
+
+## Microsoft 365 Connector
+
+The current connector uses one Transmuter-managed multitenant Microsoft Entra
+application per environment. These values are platform secrets/configuration,
+not customer settings:
+
+| Variable | Required for Microsoft connector | Purpose |
+| --- | --- | --- |
+| `APP_PUBLIC_URL` | Yes | Public HTTPS origin. The API derives `/api/meeting-integrations/microsoft/oauth/callback` from it. |
+| `MICROSOFT_GRAPH_CLIENT_ID` | Yes | Application/client ID of the environment's Transmuter-managed multitenant app registration. |
+| `MICROSOFT_GRAPH_CLIENT_SECRET` | Yes | Protected credential for that application registration; never expose it in Admin, documentation, logs or test output. |
+| `ENCRYPTION_KEY` | Yes | Environment-specific Fernet-compatible key used to protect integration tokens and other encrypted metadata. |
+
+Do not configure `MICROSOFT_GRAPH_TENANT_ID`,
+`MICROSOFT_GRAPH_REDIRECT_URI`, or `MICROSOFT_GRAPH_SCOPES`; they are obsolete.
+Each customer enters its canonical Entra Directory ID in **Admin → Microsoft
+365**, the callback is derived from `APP_PUBLIC_URL`, and the exact seven scopes
+are code-owned. Development and production use different application
+registrations and credentials. Customer-managed app credentials (BYOA) are not
+currently accepted by the Admin UI and are deferred under GitHub issue #546.
 
 ## Billing And Stripe
 
@@ -110,7 +143,7 @@ checkout. Use Stripe test keys for sandbox and live keys only for production.
 | `STRIPE_PRICE_TEAM_ANNUAL` | Fallback | Stripe Price ID for 1-50 user annual tier when platform admin config is unset. |
 | `STRIPE_PRICE_BUSINESS_MONTHLY` | Fallback | Stripe Price ID for 51-100 user monthly tier when platform admin config is unset. |
 | `STRIPE_PRICE_BUSINESS_ANNUAL` | Fallback | Stripe Price ID for 51-100 user annual tier when platform admin config is unset. |
-| `ENCRYPTION_KEY` | Yes | Base64 32-byte Fernet-compatible key for encrypted billing metadata. |
+| `ENCRYPTION_KEY` | Yes | Base64 32-byte Fernet-compatible key for encrypted integration tokens and billing metadata. |
 
 Stripe Price IDs are configured remotely in Platform Control (`/platform`) by
 the platform admin. The API reads the platform billing price configuration first
@@ -211,7 +244,7 @@ These are not required for normal runtime, but are useful for regression tests.
 | `TRANSMUTER_UI_BASE_URL` | UI E2E | `http://localhost:4300` | Angular URL for browser tests. |
 | `DB_SCHEMA` | RLS verification | `public` | Schema inspected by RLS metadata/behavior checks. Use `transmuter` for Hostinger local Supabase. |
 | `TRANSMUTER_E2E_EMAIL` | Tests | Test default in code | Seeded test user email. |
-| `TRANSMUTER_E2E_PASSWORD` | Tests | No default | Seeded test user password. Load it from the ignored, mode-`0600` `scratch/test-credentials.json` file or an ephemeral environment variable; never commit a real value. |
+| `TRANSMUTER_E2E_PASSWORD` | Tests | No default | Seeded test user password. Load it from the ignored, mode-`0600` repository-root `credentials.json` file or an ephemeral environment variable; never commit a real value. |
 
 ## Pre-Run Checklist
 
@@ -224,6 +257,9 @@ Before local or production startup:
 - Stripe keys, webhook secret, and effective Price IDs from Platform Control or
   env fallback all come from the same Stripe mode (`test` or `live`), never
   mixed.
+- When Microsoft 365 is enabled, its client ID/secret belong to the current
+  environment's Transmuter-managed multitenant app; each customer Directory ID
+  is saved in tenant Admin, not `.env`.
 - `PLATFORM_ADMIN_EMAILS` includes the intended operator emails, and
   `PLATFORM_ADMIN_BOOTSTRAP_EMAIL` is either blank or included in that allowlist.
 - `TRANSMUTER_API_URL` is `/api` for the production web container unless there is
