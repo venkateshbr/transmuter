@@ -316,7 +316,8 @@ def _token_response_for_session(
         .maybe_single()
         .execute()
     )
-    if not user_row.data:
+    # maybe_single() yields None (not a response) when no row exists.
+    if user_row is None or not user_row.data:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User account not found in platform",

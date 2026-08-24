@@ -12,11 +12,18 @@ USER_ID = "22222222-2222-2222-2222-222222222222"
 class FakeSearchRepository:
     def __init__(self) -> None:
         self.owner_user_id: str | None = None
+        self.workstream_ids: list[str] | None = None
+
+    def list_user_workstream_ids(self, user_id: str) -> list[str]:
+        return []
 
     def list_initiative_search_rows(
-        self, owner_user_id: str | None = None
+        self,
+        owner_user_id: str | None = None,
+        workstream_ids: list[str] | None = None,
     ) -> list[dict[str, object]]:
         self.owner_user_id = owner_user_id
+        self.workstream_ids = workstream_ids
         return [
             {
                 "id": "init-1",
@@ -48,7 +55,9 @@ class FakeSearchRepository:
         ]
 
     def list_milestone_search_rows(
-        self, owner_user_id: str | None = None
+        self,
+        owner_user_id: str | None = None,
+        workstream_ids: list[str] | None = None,
     ) -> list[dict[str, object]]:
         return [
             {
@@ -69,7 +78,11 @@ class FakeSearchRepository:
             }
         ]
 
-    def list_risk_search_rows(self, owner_user_id: str | None = None) -> list[dict[str, object]]:
+    def list_risk_search_rows(
+        self,
+        owner_user_id: str | None = None,
+        workstream_ids: list[str] | None = None,
+    ) -> list[dict[str, object]]:
         return [
             {
                 "id": "risk-1",

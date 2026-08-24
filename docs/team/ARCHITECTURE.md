@@ -259,6 +259,8 @@ built-in draft-and-explicit-confirmation path.
 | TD-02 | Angular lint rules set to warn-only | Low | Rupa |
 | TD-03 | Legacy `infra/supabase/migrations/` subset remains during migration-directory cleanup | Medium | Sthira |
 | TD-04 | Pressure score sub-formula B-7 details to confirm with stakeholder | Medium | Karya |
+| TD-05 | Documented money-rule exceptions: `subscription_plans.amount_cents` and `platform_billing_price_config.amount_cents` store money as INTEGER minor units because they mirror the Stripe API contract; convert at the service boundary only. Monetary values inside `phasing` / `snapshot` / `requested_snapshot` JSONB (benefit/cost lines, bankable plans, target locks, gate submissions) rely on application-side Decimal discipline — never parse them as float | Low | Vastu |
+| TD-06 | Migration replay hygiene: four duplicate version timestamps (20260502000001, 20260612000001, 20260622000001, 20260808000001) and three 12-digit prefixes (202606010002/3/4) break Supabase-CLI replay; the per-file promote flow masks this. Three dev tables (`initiative_intake_workflow_runs`, `meeting_notes_workflow_runs`, `portfolio_rag_documents`) exist with no canonical migration | Medium | Sthira |
 
 ---
 
