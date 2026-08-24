@@ -2989,6 +2989,51 @@ class FinancialService:
         response.target_summary = self._portfolio_target_summary(selected_year)
         return response
 
+    def _target_uplift_totals(self, target_year: int) -> tuple[Decimal, Decimal]:
+        """Plan-base revenue uplift and margin-only uplift for the target bridge.
+
+        Cost savings and other non-margin benefits contribute to Benefits and Net
+        Run-rate Value, never to Target Gross Margin, so they are excluded here.
+        Classification prefers the tenant's semantic roles and falls back to the
+        legacy key/benefit-class taxonomy when roles are not configured.
+        """
+        values = self._filter_value_bridge_rows(
+            self._repo.get_all_metric_values(), "target_year_run_rate", target_year
+        )
+        definitions = {str(row["id"]): row for row in self._repo.list_metric_definitions()}
+        scenarios = {str(row["id"]): row for row in self._repo.list_financial_scenarios()}
+        revenue = Decimal("0")
+        margin = Decimal("0")
+        for row in values:
+            scenario = scenarios.get(str(row.get("scenario_id")))
+            if not scenario:
+                continue
+            scenario_key = str(scenario.get("key") or "")
+            is_base = scenario_key == "plan_base" or (
+                scenario_key not in {"plan_high", "actual"}
+                and scenario.get("kind") == "plan"
+                and bool(scenario.get("is_primary"))
+            )
+            if not is_base:
+                continue
+            definition = definitions.get(str(row.get("metric_definition_id")))
+            if not definition or definition.get("aggregation") == "formula":
+                continue
+            role = str(definition.get("semantic_role") or "")
+            metric_key = str(definition.get("key") or "")
+            benefit_class = str(definition.get("benefit_class") or "")
+            amount = _dec(row.get("value"))
+            if role == "revenue_uplift" or (
+                not role and (metric_key == "revenue_uplift" or benefit_class == "revenue")
+            ):
+                revenue += amount
+            elif role == "gross_profit_uplift" or (
+                not role
+                and (metric_key in {"gm_uplift", "gross_margin"} or benefit_class == "margin")
+            ):
+                margin += amount
+        return revenue, margin
+
     def _portfolio_target_summary(self, target_year: int | None) -> PortfolioTargetSummary | None:
         """Build the absolute target bridge without mixing savings or run costs into margin."""
         if target_year is None:
@@ -3026,12 +3071,7 @@ class FinancialService:
             },
             required_tokens={"gross", "margin", "baseline"},
         )
-        bridge = self.get_portfolio_value_bridge(
-            basis="target_year_run_rate",
-            year=target_year,
-        )
-        revenue_uplift = _dec(bridge.base_case.revenue_uplift)
-        gross_margin_uplift = _dec(bridge.base_case.gm_uplift)
+        revenue_uplift, gross_margin_uplift = self._target_uplift_totals(target_year)
         target_revenue = baseline_revenue + revenue_uplift
         target_gross_margin = baseline_gross_margin + gross_margin_uplift
         target_margin_rate = (

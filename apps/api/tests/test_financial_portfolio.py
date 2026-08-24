@@ -2655,6 +2655,64 @@ def test_portfolio_target_summary_adds_only_revenue_and_margin_uplifts_to_baseli
     assert summary.target_gross_margin_rate_plan == "54.5455"
 
 
+class _TargetSummaryWithSavingsRepo(_PortfolioTargetSummaryRepo):
+    def list_metric_definitions(self) -> list[dict]:
+        return super().list_metric_definitions() + [
+            {
+                "id": "m_savings",
+                "key": "cost_savings",
+                "label": "Cost Savings",
+                "group_key": "savings",
+                "value_type": "currency",
+                "aggregation": "sum",
+                "is_benefit": True,
+                "benefit_class": "savings",
+                "semantic_role": "cost_savings",
+                "is_active": True,
+                "display_order": 6,
+            }
+        ]
+
+    def get_all_metric_values(self) -> list[dict]:
+        return super().get_all_metric_values() + [
+            {
+                "initiative_id": "i2",
+                "metric_definition_id": "m_savings",
+                "scenario_id": "s_base",
+                "year": 2028,
+                "month": 1,
+                "value": "75.0000",
+            }
+        ]
+
+    def get_all_entries(self) -> list[dict]:
+        # Legacy-shaped projection folds cost savings into the gm_uplift slot;
+        # the target summary must not inherit that conflation.
+        return [
+            {
+                "initiative_id": "i2",
+                "year": 2028,
+                "quarter": 1,
+                "month": 1,
+                "revenue_uplift_base": "0.0000",
+                "gm_uplift_base": "75.0000",
+            }
+        ]
+
+
+def test_portfolio_target_summary_excludes_cost_savings_from_margin() -> None:
+    service = FinancialService.__new__(FinancialService)
+    service._repo = _TargetSummaryWithSavingsRepo()
+
+    summary = service._portfolio_target_summary(2028)
+
+    assert summary is not None
+    assert summary.revenue_uplift_plan == "100.0000"
+    assert summary.gross_margin_uplift_plan == "100.0000"
+    assert summary.target_gross_margin_plan == "600.0000"
+    assert summary.target_revenue_plan == "1100.0000"
+
+
 def test_portfolio_target_summary_is_unavailable_without_an_eligible_tenant_baseline() -> None:
     service = FinancialService.__new__(FinancialService)
     service._repo = _PortfolioTargetSummaryRepo()

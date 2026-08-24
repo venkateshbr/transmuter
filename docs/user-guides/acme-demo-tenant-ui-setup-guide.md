@@ -621,6 +621,16 @@ case:
 | ENT-009 | `2400000` | `1080000` | `300000` | `450000` | `450000` | `65000` | `180000` |
 | ENT-010 | `1400000` | `630000` | `500000` | `450000` | `500000` | `70000` | `120000` |
 
+> **Rebaseline note (why headline totals differ from this table).** These are the
+> pre-rebaseline entry values: they sum to FY28 GM uplift `5,400,000` and total
+> benefits `9,150,000`. The canonical ACME fixture then applies the governed
+> **ENT-005 bankable v2 rebaseline**, which uplifts ENT-005's FY2028 plan-base GM
+> uplift by a factor of **1.08** (`400000 -> 432000`). That is what produces the
+> headline figures every dashboard shows: GM uplift `$5,432,000`, total benefits
+> `$9,182,000`, and the locked benefit baseline `$13,802,000` (instead of
+> `$13,770,000`). If you enter this table by hand and skip the section 12.3
+> rebaseline, your totals will be exactly `$32,000` lower — that is expected.
+
 ### 9.2 Baseline Entry
 
 For each initiative:
@@ -1042,7 +1052,7 @@ Demo filters:
 
 1. Filter Workstream = **Commercial Growth**.
 2. Filter Tag = `commercial`.
-3. Open ENT-006 Pricing & Discount Optimization.
+3. Open ENT-006 Aftermarket Revenue Growth.
 
 Explain:
 

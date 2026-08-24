@@ -362,7 +362,7 @@ Speaker notes:
 
 Expected ACME demo note:
 
-- ACME currently shows 8/8 setup checks complete.
+- ACME currently shows 7/7 setup checks complete.
 - Gate criteria are configured and active for the five-stage governance model.
 
 ### Step 2: Configure strategic dimensions

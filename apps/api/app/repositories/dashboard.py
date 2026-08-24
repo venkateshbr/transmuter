@@ -137,7 +137,8 @@ class DashboardRepository:
         definitions = (
             self.client.table("financial_metric_definitions")
             .select(
-                "id, key, label, aggregation, is_active, is_benefit, benefit_class, display_order"
+                "id, key, label, aggregation, is_active, is_benefit, benefit_class, "
+                "semantic_role, display_order"
             )
             .eq("tenant_id", self.tenant_id)
             .execute()

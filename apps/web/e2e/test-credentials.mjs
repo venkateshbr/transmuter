@@ -12,6 +12,21 @@ function readCredentialFile() {
   try {
     return JSON.parse(readFileSync(path, 'utf8'));
   } catch (error) {
+    // Fall back to the repo-root credentials.json five_tenant_fixture shape so
+    // both local credential files resolve to the same working identities.
+    try {
+      const fixture = JSON.parse(
+        readFileSync(resolve(repoRoot, 'credentials.json'), 'utf8'),
+      ).five_tenant_fixture;
+      if (fixture?.shared_password && fixture?.tenant_admins) {
+        return {
+          shared_fixture_password: fixture.shared_password,
+          tenant_admins: fixture.tenant_admins,
+        };
+      }
+    } catch {
+      // fall through to the primary error below
+    }
     throw new Error(
       `Test credentials are required. Set credential environment variables or provide ${path}: ${error.message}`,
     );

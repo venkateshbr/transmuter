@@ -48,7 +48,7 @@ async function login(page) {
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in to Transmuter' }).click();
   await page.waitForURL((url) => url.pathname === '/dashboard', { timeout: 30_000 });
-  await expect(page.getByRole('heading', { name: /Strategic Yield Dashboard/i })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Operational Dashboard/i })).toBeVisible();
 }
 
 async function selectFirstRealOption(select) {
@@ -344,16 +344,17 @@ test('ACME transformation-office client demo guide in one headed browser session
       'Open with the portfolio story: ten initiatives, value matrix, stage waterline, actions, KPI pulse, and recent activity.',
       async () => {
         await openRoute(page, '/dashboard');
-        await expect(page.getByTestId('dashboard-total-initiatives')).toContainText('10');
+        await expect(page.getByTestId('operational-decision-strip')).toContainText('10');
         for (const id of [
-          'dashboard-workstream-targets',
-          'dashboard-stage-gate-waterline',
-          'dashboard-value-matrix',
-          'dashboard-my-actions',
-          'dashboard-kpi-pulse',
-          'dashboard-recent-activity',
+          'dashboard-needs-attention',
+          'dashboard-layout-my-work',
+          'dashboard-layout-kpi-pulse',
+          'dashboard-layout-recent-activity',
         ]) {
           await expect(page.getByTestId(id)).toBeVisible();
+        }
+        for (const heading of [/Portfolio Pressure/i, /Pipeline by Stage/i, /Risk Heatmap/i]) {
+          await expect(page.getByText(heading).first()).toBeVisible();
         }
       },
     );
@@ -404,7 +405,7 @@ test('ACME transformation-office client demo guide in one headed browser session
           .first();
         await contributorButton.click();
         await expect(page.getByRole('button', { name: 'Close contributor drawer' })).toBeVisible();
-        await expect(page.locator('body')).toContainText('ENT-006');
+        await expect(page.locator('body')).toContainText('Aftermarket Revenue Growth');
         await page.getByRole('button', { name: 'Close contributor drawer' }).click();
       },
     );
@@ -414,7 +415,13 @@ test('ACME transformation-office client demo guide in one headed browser session
       'Trace portfolio value into the ACME aftermarket-growth initiative and explain why its approved original baseline is immutable.',
       async () => {
         await openRoute(page, '/initiatives/pipeline');
-        await page.getByRole('link', { name: 'Aftermarket Revenue Growth', exact: true }).click();
+        const ent006Row = page
+          .locator('div')
+          .filter({ hasText: 'Aftermarket Revenue Growth' })
+          .filter({ has: page.getByRole('link', { name: /View detail/i }) })
+          .last();
+        await ent006Row.getByText('Aftermarket Revenue Growth').first().click();
+        await ent006Row.getByRole('link', { name: /View detail/i }).click();
         await page.waitForURL(/\/initiatives\/[0-9a-f-]+$/i);
         await page.getByRole('button', { name: 'Financials', exact: true }).click();
         await expect(page.getByTestId('initiative-annual-baseline-panel')).toBeVisible();
@@ -508,7 +515,7 @@ test('ACME transformation-office client demo guide in one headed browser session
           ['/progress/action-items', /Action Items/i],
           ['/pmo/governance', /Governance/i],
           ['/pmo/risks', /Risks/i],
-          ['/pmo/kpis', /KPIs/i],
+          ['/pmo/kpis', /Performance Engine|KPI/i],
         ];
         for (const [route, text] of routes) {
           await openRoute(page, route);

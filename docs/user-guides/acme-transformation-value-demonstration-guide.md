@@ -14,6 +14,15 @@ No credentials are included in this guide.
 
 ---
 
+> **Staleness warning (2026-08-24).** Portions of this guide — the ACME4/`TRN-*`
+> mapping below and the initiative names in section 2 (for example "Finance
+> Process Automation", "Pricing & Discount Optimization") — describe an earlier
+> generation of the fixture. The **current canonical dev fixture** is
+> `qa-e2e-20260712-acme-global-manufacturing` with initiatives `ENT-001`–`ENT-010`
+> named as in `acme-transformation-office-detailed-setup-and-demo-guide.md`
+> section 3, which is authoritative for names, dimensions, and tags. The
+> financial concepts, formulas, and headline values in this guide remain valid.
+
 Validation note: the full ACME4 demo state is validated in dev at
 `https://transmuter-dev.ishirock.tech`. ACME4 uses generated `TRN-001` through
 `TRN-010` initiative codes; where this guide shows the historical `ENT-*`
