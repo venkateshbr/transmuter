@@ -1,0 +1,31 @@
+# Transmuter CODEOWNERS — team ownership per directory
+# See https://help.github.com/articles/about-codeowners/
+
+* @venkateshbr
+
+# Backend
+/apps/api/app/ @Karya
+/apps/api/tests/ @Aksha
+
+# Frontend
+/apps/web/src/app/ @Rupa
+/apps/web/src/styles/ @Rupa
+
+# Architecture / docs
+/docs/team/ @Vastu
+/docs/ @Nether
+
+# Security
+SECURITY.md @Prahari
+
+# CI/CD
+/.github/ @Sthira
+/docker/ @Sthira
+/Dockerfile @Sthira
+
+# Database
+/supabase/ @Dhruva
+
+# Agent specs
+/agents/ @Vishwa
+/agent-harness/ @Vishwa

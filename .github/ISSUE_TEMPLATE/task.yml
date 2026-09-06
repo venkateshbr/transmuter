@@ -1,0 +1,43 @@
+name: Task / Chore
+description: Non-feature work item
+title: "[Task] "
+labels: [task, triage]
+assignees: []
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Assigned agent
+      options:
+        - Vishwa (orchestrator)
+        - Vastu (architect)
+        - Nether (PM)
+        - Karya (backend)
+        - Rupa (UI)
+        - Aksha (QA)
+        - Prahari (security)
+        - Sthira (SRE)
+        - Dhruva (data)
+        - Chitra (design)
+        - Sanchita (curator)
+        - Sutra (AgentOps)
+        - Vakya (prompt)
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - P0 — Blocker
+        - P1 — High
+        - P2 — Medium
+        - P3 — Low
+    validations:
+      required: true
