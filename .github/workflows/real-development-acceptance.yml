@@ -31,7 +31,7 @@ jobs:
       TRANSMUTER_DEPLOYED_COMMIT: ${{ inputs.deployed_commit }}
     steps:
       - name: Check out exact deployed commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.deployed_commit }}
 
