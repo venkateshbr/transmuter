@@ -11,7 +11,7 @@ dependencies = [
     "pydantic>=2.9.0",
     "pydantic-settings>=2.14.2",
     # AI / Agents
-    "pydantic-ai>=0.0.14",
+    "pydantic-ai>=1.106.0,<2.0.0",
     "openai>=1.50.0",  # OpenRouter uses OpenAI-compatible API
     # Database
     "supabase>=2.9.0",

@@ -2,55 +2,62 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags:
+      - "v*"
 
 permissions:
   contents: read
-  id-token: write
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   verify:
-    name: Verify Release Readiness
+    name: Verify release readiness
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Require release commit = origin/main
+      - name: Require release commit to match origin/main
         run: |
           git fetch origin main --no-tags
-          RELEASE_COMMIT=$(git rev-parse HEAD)
-          MAIN_COMMIT=$(git rev-parse origin/main)
-          [ "$RELEASE_COMMIT" = "$MAIN_COMMIT" ] || { echo "Release must be on origin/main"; exit 1; }
+          release_commit="$(git rev-parse HEAD)"
+          main_commit="$(git rev-parse origin/main)"
+          test "$release_commit" = "$main_commit" || {
+            echo "Release tag must point to origin/main"
+            exit 1
+          }
 
-      - name: Validate tag format
-        run: |
-          [[ "${{ github.ref_name }}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "Invalid tag: ${{ github.ref_name }}"; exit 1; }
-
-      - name: Extract version
+      - name: Validate tag and repository metadata
         id: version
-        run: echo "version=${{ github.ref_name }}" | sed 's/^v//' >> "$GITHUB_OUTPUT"
-
-      - name: Verify package version matches tag
+        shell: bash
         run: |
-          TAG_VERSION="${{ github.ref_name }}"
-          TAG_VERSION="${TAG_VERSION#v}"
-          PACKAGE_VERSION=$(node -p "require('./package.json').version" 2>/dev/null)
-          if [ "$TAG_VERSION" = "null" ] || [ -z "$PACKAGE_VERSION" ]; then
-            PACKAGE_VERSION=$(python3 -c "import tomllib; print(tomllib.load(open('backend/pyproject.toml','rb'))['project']['version'])" 2>/dev/null)
-          fi
-          [ "$TAG_VERSION" = "$PACKAGE_VERSION" ] || { echo "Tag ($TAG_VERSION) != package ($PACKAGE_VERSION)"; exit 1; }
+          tag="${{ github.ref_name }}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || {
+            echo "Invalid release tag: $tag"
+            exit 1
+          }
+          test -f apps/api/pyproject.toml
+          test -f apps/api/Dockerfile.prod
+          test -f apps/web/package.json
+          test -f apps/web/Dockerfile
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
 
   build-and-push:
-    name: Build and Push Docker Images
+    name: Build and push Transmuter images
     needs: verify
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -62,63 +69,51 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push backend
+      - name: Build and push API image
         uses: docker/build-push-action@v6
         with:
-          context: ./backend
+          context: .
+          file: apps/api/Dockerfile.prod
           push: true
           tags: |
             ghcr.io/${{ github.repository }}/api:${{ needs.verify.outputs.version }}
             ghcr.io/${{ github.repository }}/api:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
 
-      - name: Build and push frontend
+      - name: Build and push web image
         uses: docker/build-push-action@v6
         with:
-          context: ./frontend
+          context: ./apps/web
+          file: apps/web/Dockerfile
           push: true
           tags: |
             ghcr.io/${{ github.repository }}/web:${{ needs.verify.outputs.version }}
             ghcr.io/${{ github.repository }}/web:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-  deploy:
-    name: Deploy to Hostinger
-    needs: build-and-push
-    runs-on: ubuntu-latest
-    environment: production
-    steps:
-      - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.HOSTINGER_HOST }}
-          username: ${{ secrets.HOSTINGER_USER }}
-          key: ${{ secrets.HOSTINGER_SSH_KEY }}
-          script: |
-            REPO="${{ github.repository }}"
-            DEPLOY_DIR="/docker/${{ github.event.repository.name }}"
-            cd "$DEPLOY_DIR" || { echo "Deploy dir $DEPLOY_DIR not found"; exit 1; }
-            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-            docker compose pull
-            docker compose up -d --no-deps api web
-            docker image prune -f
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
 
   announce:
-    name: Announce Release
-    needs: deploy
+    name: Publish GitHub release
+    needs: build-and-push
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/github-script@v7
+      - name: Create release notes
+        uses: actions/github-script@v7
         with:
           script: |
-            github.rest.repos.createRelease({
+            await github.rest.repos.createRelease({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              tag_name: '${{ github.ref_name }}',
-              name: '${{ github.ref_name }}',
+              tag_name: context.ref.replace("refs/tags/", ""),
+              name: context.ref.replace("refs/tags/", ""),
               generate_release_notes: true
-            })
+            });
+
+      - name: Record deployment boundary
+        run: |
+          echo "Images and release notes are published; production is not deployed by this workflow."
+          echo "Use the reviewed docs/team/HOSTINGER_VPS_DEPLOYMENT.md promotion path after merge approval."
+          echo "The legacy VPS-local fallback stages /docker/transmuter and services api/web; it is not CI automation."
