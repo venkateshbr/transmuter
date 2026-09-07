@@ -26,8 +26,8 @@ product assumptions, and known follow-up issues.
 
 ### SDLC / Vishwa-First Execution
 - Vishwa is the default role for every unassigned request and must triage before implementation.
-- Before writing code, sync GitHub Issues, confirm or create the relevant issue, and move the active issue to `status:in-progress`.
-- Founder-directed governance, team-skill, and documentation hygiene batches may skip GitHub issue creation when they do not change runtime behavior; record the exception in the final summary.
+- Before changing tracked files, sync GitHub Issues, confirm or create the relevant issue, and move the active issue to `status:in-progress`.
+- GitHub Issues is the only canonical work tracker. Do not substitute local Markdown files, task ledgers, roadmap files, TODO files, Kanban files, or database trackers as the system of record. Files may hold implementation plans or evidence only when linked to the governing GitHub Issue.
 - Use existing issues when they match scope; create new issues only for missing work or blockers.
 - Follow the required order for feature work: Netra requirements → Vastu architecture → Chitra design → Karya/Rupa implementation → Vastu post-review → Aksha testing → Sthira deploy readiness → Vishwa final review/close.
 - Only Vishwa closes issues; only Aksha moves tested work to `status:in-review`.
