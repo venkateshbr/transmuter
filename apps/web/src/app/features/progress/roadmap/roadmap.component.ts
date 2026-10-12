@@ -136,7 +136,7 @@ import {
                 [dependencies]="dependencies()"
                 [zoom]="zoom()"
                 [linkMode]="linkMode()"
-                [selectedMilestoneId]="selectedMilestoneId()"
+                [selectedMilestoneId]="ganttSelectedMilestoneId()"
                 (milestoneSelected)="selectMilestone($event)" />
             </div>
             <div class="lg:hidden divide-y divide-[var(--t-border)]" data-testid="roadmap-mobile-list">
@@ -295,6 +295,10 @@ export class RoadmapComponent implements OnInit {
   readonly zoom = signal<RoadmapZoom>('quarter');
   readonly linkMode = signal<RoadmapLinkMode>('all');
   readonly selectedMilestoneId = signal<string | null>(null);
+  readonly tracedMilestoneId = signal<string | null>(null);
+  readonly ganttSelectedMilestoneId = computed(() => this.linkMode() === 'trace'
+    ? this.selectedMilestoneId() || this.tracedMilestoneId()
+    : this.selectedMilestoneId());
 
   readonly milestones = computed(() => this.roadmap()?.milestones || []);
   readonly dependencies = computed(() => this.roadmap()?.dependencies || []);
@@ -359,10 +363,27 @@ export class RoadmapComponent implements OnInit {
     });
   }
 
-  selectMilestone(id: string): void { this.selectedMilestoneId.set(id); }
-  closeMilestone(): void { this.selectedMilestoneId.set(null); }
-  traceSelected(): void { this.linkMode.set('trace'); }
-  resetFilters(): void { this.search.set(''); this.workstream.set('all'); this.status.set('all'); }
+  selectMilestone(id: string): void {
+    this.selectedMilestoneId.set(id);
+    if (this.linkMode() === 'trace') this.tracedMilestoneId.set(id);
+  }
+  closeMilestone(): void {
+    if (this.linkMode() === 'trace') this.tracedMilestoneId.set(this.selectedMilestoneId());
+    this.selectedMilestoneId.set(null);
+  }
+  traceSelected(): void {
+    const selectedId = this.selectedMilestoneId();
+    if (!selectedId) return;
+    this.tracedMilestoneId.set(selectedId);
+    this.linkMode.set('trace');
+  }
+  resetFilters(): void {
+    this.search.set('');
+    this.workstream.set('all');
+    this.status.set('all');
+    this.tracedMilestoneId.set(null);
+    this.linkMode.set('all');
+  }
   milestoneName(id: string): string { return this.milestones().find(item => item.id === id)?.name || 'Milestone'; }
   label(value: string): string { return value.replaceAll('_', ' ').replace(/\b\w/g, char => char.toUpperCase()); }
   dependencyLabel(dependency: RoadmapDependency): string {

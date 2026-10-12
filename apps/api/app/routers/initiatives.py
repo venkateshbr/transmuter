@@ -19,6 +19,7 @@ from app.agents.initiative_intake_agent import (
 )
 from app.core.auth import CurrentUser, get_current_user
 from app.core.database import get_supabase_request_client
+from app.core.pii import tenant_display_names
 from app.core.rbac import (
     assert_can_manage_initiative_execution,
     assert_can_manage_initiative_financials,
@@ -155,26 +156,35 @@ async def import_initiative(
 async def create_intake_suggestions(
     body: InitiativeIntakeRequest,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
+    client: Annotated[Client, Depends(get_supabase_request_client)],
 ) -> InitiativeIntakeSuggestions:
-    return await generate_intake_suggestions(body)
+    return await generate_intake_suggestions(
+        body, tenant_display_names(client, str(current_user.tenant_id))
+    )
 
 
 @router.post("/intake/narrative", response_model=InitiativeFieldExtractionResult)
 async def create_intake_narrative(
     body: InitiativeIntakeRequest,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
+    client: Annotated[Client, Depends(get_supabase_request_client)],
 ) -> InitiativeFieldExtractionResult:
     assert_can_manage_initiatives(current_user)
-    return await generate_initiative_narrative(body)
+    return await generate_initiative_narrative(
+        body, tenant_display_names(client, str(current_user.tenant_id))
+    )
 
 
 @router.post("/intake/extract", response_model=InitiativeFieldExtractionResult)
 async def extract_intake_fields(
     body: InitiativeFieldExtractionRequest,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
+    client: Annotated[Client, Depends(get_supabase_request_client)],
 ) -> InitiativeFieldExtractionResult:
     assert_can_manage_initiatives(current_user)
-    return await extract_initiative_fields(body.text)
+    return await extract_initiative_fields(
+        body.text, tenant_display_names(client, str(current_user.tenant_id))
+    )
 
 
 @router.post("/intake/kpis", response_model=KPISuggestionResult)

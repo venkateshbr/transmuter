@@ -1,0 +1,21 @@
+# Build application images from source without local credentials or generated data.
+.git
+.env
+.env.*
+**/.env
+**/.env.*
+credentials.json
+scratch
+samples
+graphify-out
+node_modules
+**/node_modules
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+**/.angular
+apps/web/dist
+*.log
+.DS_Store

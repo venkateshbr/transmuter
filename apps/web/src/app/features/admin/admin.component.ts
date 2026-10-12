@@ -1338,6 +1338,8 @@ export class AdminComponent implements OnInit {
     }
   }
 
+  private settingsRequestVersion = 0;
+
   loadWorkstreams() {
     this.api.get<any>('/workstreams').subscribe(res => this.workstreams.set(res.items || res.data || []));
   }
@@ -1351,7 +1353,9 @@ export class AdminComponent implements OnInit {
   }
 
   loadSettings() {
+    const requestVersion = ++this.settingsRequestVersion;
     this.api.get<any>('/admin/settings').subscribe(res => {
+      if (requestVersion !== this.settingsRequestVersion) return;
       this.settings.set(res);
       const strategicParameters = res.settings?.strategic_parameters || {};
       this.markets.set(this.normalizeConfigList(strategicParameters.markets));
@@ -1838,6 +1842,7 @@ export class AdminComponent implements OnInit {
   }
 
   saveStrategicParameterConfig() {
+    ++this.settingsRequestVersion;
     if (this.strategicParameterSaving()) {
       this.strategicParameterSaveQueued = true;
       return;

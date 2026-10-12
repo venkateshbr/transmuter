@@ -1,31 +1,32 @@
-# Transmuter CODEOWNERS — team ownership per directory
-# See https://help.github.com/articles/about-codeowners/
+# Transmuter CODEOWNERS — enforceable GitHub owner with role routing documented.
+# Backend role: Karya; tests/QA role: Aksha
+/apps/api/app/ @venkateshbr
+/apps/api/tests/ @venkateshbr
 
+# Frontend role: Rupa
+/apps/web/src/app/ @venkateshbr
+/apps/web/src/styles/ @venkateshbr
+
+# Architecture role: Vastu; documentation role: Netra
+/docs/team/ @venkateshbr
+/docs/ @venkateshbr
+
+# Security role: Prahari
+/SECURITY.md @venkateshbr
+
+# CI/CD role: Sthira
+/.github/ @venkateshbr
+/docker/ @venkateshbr
+/Dockerfile @venkateshbr
+/docker-compose*.yml @venkateshbr
+/infra/hostinger/ @venkateshbr
+
+# Database role: Dhruva
+/supabase/ @venkateshbr
+
+# Agent specification role: Vishwa
+/agents/ @venkateshbr
+/agent-harness/ @venkateshbr
+
+# Default enforceable owner
 * @venkateshbr
-
-# Backend
-/apps/api/app/ @Karya
-/apps/api/tests/ @Aksha
-
-# Frontend
-/apps/web/src/app/ @Rupa
-/apps/web/src/styles/ @Rupa
-
-# Architecture / docs
-/docs/team/ @Vastu
-/docs/ @Nether
-
-# Security
-SECURITY.md @Prahari
-
-# CI/CD
-/.github/ @Sthira
-/docker/ @Sthira
-/Dockerfile @Sthira
-
-# Database
-/supabase/ @Dhruva
-
-# Agent specs
-/agents/ @Vishwa
-/agent-harness/ @Vishwa

@@ -28,11 +28,24 @@ from supabase import Client, ClientOptions, create_client  # noqa: E402
 
 from app.core.auth_metadata import build_auth_metadata_payload  # noqa: E402
 from app.core.database import get_supabase_schema  # noqa: E402
+from app.services.tenant_bootstrap import TenantBootstrapService  # noqa: E402
 
 # ── Constants ──────────────────────────────────────────────────────────────────
 
-ORG_NAME = "Ishirock"
-ORG_SLUG = "ishirock"
+ORG_NAME = os.environ.get("TRANSMUTER_SEED_ORG_NAME", "Ishirock")
+ORG_SLUG = os.environ.get("TRANSMUTER_SEED_ORG_SLUG", "ishirock")
+SEED_EMAIL_DOMAIN = f"{ORG_SLUG}.dev"
+RBAC_ROLES = (
+    "transformation_office",
+    "tenant_admin",
+    "pmo_lead",
+    "finance_lead",
+    "workstream_lead",
+    "initiative_owner",
+    "business_benefit_owner",
+    "executive_sponsor",
+    "viewer",
+)
 
 TODAY = date.today()
 
@@ -161,12 +174,17 @@ def seed_business_units(c: Client, org_id: str) -> dict[str, str]:
     return ids
 
 
-def seed_workstreams(c: Client, org_id: str, bu_ids: dict[str, str]) -> dict[str, str]:
-    wss = [
-        {"name": "Group Productivity", "business_unit_id": bu_ids["GRP"]},
-        {"name": "North Asia", "business_unit_id": bu_ids["SEA"]},
-        {"name": "ERP (Finance)", "business_unit_id": bu_ids["GRP"]},
-    ]
+# Workstreams no longer carry a business unit (migration 20260613000001); BU impact is
+# recorded per initiative in initiative_business_units.
+WORKSTREAM_BUSINESS_UNIT = {
+    "Group Productivity": "GRP",
+    "North Asia": "SEA",
+    "ERP (Finance)": "GRP",
+}
+
+
+def seed_workstreams(c: Client, org_id: str) -> dict[str, str]:
+    wss = [{"name": name} for name in WORKSTREAM_BUSINESS_UNIT]
     ids: dict[str, str] = {}
     for ws in wss:
         existing = (
@@ -184,6 +202,34 @@ def seed_workstreams(c: Client, org_id: str, bu_ids: dict[str, str]) -> dict[str
         ids[ws["name"]] = wid
         print(f"  Created workstream: {ws['name']}")
     return ids
+
+
+def link_initiative_business_units(
+    c: Client, org_id: str, bu_ids: dict[str, str], ws_ids: dict[str, str]
+) -> None:
+    ws_to_bu = {ws_ids[name]: bu_ids[code] for name, code in WORKSTREAM_BUSINESS_UNIT.items()}
+    rows = (
+        c.table("initiatives")
+        .select("id, workstream_id")
+        .eq("tenant_id", org_id)
+        .execute()
+        .data
+    )
+    for row in rows:
+        bu_id = ws_to_bu.get(row.get("workstream_id"))
+        if not bu_id:
+            continue
+        existing = (
+            c.table("initiative_business_units")
+            .select("id")
+            .eq("initiative_id", row["id"])
+            .eq("business_unit_id", bu_id)
+            .execute()
+        )
+        if not existing.data:
+            c.table("initiative_business_units").insert(
+                {"tenant_id": org_id, "initiative_id": row["id"], "business_unit_id": bu_id}
+            ).execute()
 
 
 def seed_users(
@@ -291,7 +337,21 @@ def seed_users(
 
     ids: dict[str, str] = {}
 
+    # Role-based fixture users (rbac-<role>@ishirock.dev) used by app.testing.credentials and the
+    # permission E2E; one per operating-model role.
+    for role in RBAC_ROLES:
+        users_to_create.append({
+            "label": f"rbac_{role}",
+            "email": f"rbac-{role.replace('_', '-')}@{ORG_SLUG}.dev",
+            "password": password,
+            "display_name": f"RBAC {role.replace('_', ' ').title()}",
+            "title": "Role fixture",
+            "role": role,
+            "workstreams": [],
+        })
+
     for u in users_to_create:
+        u["email"] = str(u["email"]).replace("@ishirock.dev", f"@{SEED_EMAIL_DOMAIN}")
         # Check if platform user already exists
         existing_platform = (
             c.table("users").select("id").eq("tenant_id", org_id).eq("email", u["email"]).execute()
@@ -361,7 +421,7 @@ def seed_initiatives(
             "owner_id": user_ids["owner1"],
             "priority": "high",
             "rag_status": "green",
-            "stage": "in_progress",
+            "stage": "executing",
             "country": "Group",
             "tag": "commercial",
             "summary": (
@@ -372,8 +432,8 @@ def seed_initiatives(
                 "Targeting 15% uplift in gross margin through improved pricing discipline"
                 " and strategic account expansion in Japan, Korea, and China."
             ),
-            "planned_start": d(-60),
-            "planned_end": d(180),
+            "planned_start": "2026-01-01",
+            "planned_end": "2026-12-31",
             "actual_start": d(-55),
         },
         {
@@ -386,7 +446,7 @@ def seed_initiatives(
             "owner_id": user_ids["owner3"],
             "priority": "high",
             "rag_status": "amber",
-            "stage": "in_progress",
+            "stage": "executing",
             "country": "Group",
             "tag": "automation",
             "summary": (
@@ -397,8 +457,8 @@ def seed_initiatives(
                 "Expected to reduce finance headcount equivalent by 8 FTEs and"
                 " cut month-end close from 10 days to 3 days."
             ),
-            "planned_start": d(-90),
-            "planned_end": d(270),
+            "planned_start": "2026-01-01",
+            "planned_end": "2026-12-31",
             "actual_start": d(-85),
         },
         {
@@ -411,7 +471,7 @@ def seed_initiatives(
             "owner_id": user_ids["owner2"],
             "priority": "medium",
             "rag_status": "green",
-            "stage": "scoping",
+            "stage": "identified",
             "country": "Group",
             "tag": "other",
             "summary": (
@@ -435,7 +495,7 @@ def seed_initiatives(
             "owner_id": user_ids["owner4"],
             "priority": "high",
             "rag_status": "red",
-            "stage": "in_progress",
+            "stage": "executing",
             "country": "Group",
             "tag": "offshoring",
             "summary": (
@@ -459,7 +519,7 @@ def seed_initiatives(
             "owner_id": user_ids["owner5"],
             "priority": "high",
             "rag_status": "amber",
-            "stage": "in_progress",
+            "stage": "executing",
             "country": "Group",
             "tag": "other",
             "summary": (
@@ -763,6 +823,43 @@ def seed_status_updates(
     print(f"  Created {len(updates)} status updates")
 
 
+STAGE_GATES = [
+    (1, "g1_identify_validate", "Gate 1: Identify to Validate", "identified", "validated",
+     "Initial opportunity is qualified."),
+    (2, "g2_validate_plan", "Gate 2: Validate to Plan", "validated", "planned",
+     "Business case is validated."),
+    (3, "g3_plan_commit", "Gate 3: Plan to Commit", "planned", "committed",
+     "Execution plan and bankable value are committed."),
+    (4, "g4_commit_execute", "Gate 4: Commit to Execute", "committed", "executing",
+     "Delivery is materially complete."),
+    (5, "g5_execute_realize", "Gate 5: Execute to Realized", "executing", "realized",
+     "Finance-recognized value is realized."),
+]
+
+
+def seed_stage_gates(c: Client, org_id: str) -> None:
+    """Blank tenants have no stage gates (initiative creation is blocked until configured)."""
+    existing = c.table("stage_gate_definitions").select("id").eq("tenant_id", org_id).execute()
+    if existing.data:
+        print(f"  Stage gates already configured ({len(existing.data)})")
+        return
+    c.table("stage_gate_definitions").insert([
+        {
+            "tenant_id": org_id,
+            "gate_number": number,
+            "key": key,
+            "label": label,
+            "from_stage": from_stage,
+            "to_stage": to_stage,
+            "description": description,
+            "sort_order": number * 10,
+            "is_system": True,
+        }
+        for number, key, label, from_stage, to_stage, description in STAGE_GATES
+    ]).execute()
+    print(f"  Created {len(STAGE_GATES)} stage gates")
+
+
 def seed_gate_criteria(c: Client, org_id: str) -> None:
     """Load default G1/G2 criteria from gates.yaml into DB for this tenant."""
     import yaml  # type: ignore[import]
@@ -794,58 +891,84 @@ def seed_gate_criteria(c: Client, org_id: str) -> None:
                 "is_active": criterion.get("default", True),
             })
 
+    # gates.yaml only defines G1/G2; every active gate needs a criterion for tenant setup to be complete.
+    seeded_gates = {r["gate_number"] for r in rows}
+    for number, _key, label, *_ in STAGE_GATES:
+        if number not in seeded_gates:
+            rows.append({
+                "tenant_id": org_id,
+                "gate_number": number,
+                "criterion_id": f"g{number}_exit_criteria_met",
+                "label": f"{label.split(':')[0]} exit criteria met",
+                "guidance": "Sample criterion for local test data.",
+                "sort_order": 0,
+                "is_active": True,
+            })
+
     c.table("gate_criteria").insert(rows).execute()
-    print(f"  Created {len(rows)} gate criteria (G1 + G2)")
+    print(f"  Created {len(rows)} gate criteria (all gates)")
+
+
+# (initiative, year, quarter, revenue_uplift, gross_profit_uplift|cost_savings) per scenario.
+# Quarterly figures are written to the first month of the quarter (monthly engine grain).
+METRIC_VALUE_ROWS = [
+    ("rev_asia", 2026, 1, {"plan_base": (800000, 320000), "plan_high": (1200000, 480000),
+                           "actual": (920000, 368000)}),
+    ("rev_asia", 2026, 2, {"plan_base": (1000000, 400000), "plan_high": (1500000, 600000)}),
+    ("rev_asia", 2026, 3, {"plan_base": (1200000, 480000), "plan_high": (1800000, 720000)}),
+    ("cost_erp", 2026, 3, {"plan_base": (0, 500000), "plan_high": (0, 750000)}),
+    ("cost_erp", 2026, 4, {"plan_base": (0, 750000), "plan_high": (0, 1100000)}),
+]
+# initiative label -> role holding its margin/saving value
+MARGIN_ROLE = {"rev_asia": "gross_profit_uplift", "cost_erp": "cost_savings"}
+
+
+def seed_metric_values(c: Client, org_id: str, init_ids: dict[str, str]) -> None:
+    definitions = {
+        r["semantic_role"]: r["id"]
+        for r in c.table("financial_metric_definitions")
+        .select("id, semantic_role")
+        .eq("tenant_id", org_id)
+        .execute()
+        .data
+    }
+    scenarios = {
+        r["key"]: r["id"]
+        for r in c.table("financial_scenarios").select("id, key").eq("tenant_id", org_id).execute().data
+    }
+    created = 0
+    for label, year, quarter, by_scenario in METRIC_VALUE_ROWS:
+        iid = init_ids.get(label)
+        if not iid:
+            continue
+        month = (quarter - 1) * 3 + 1
+        for scenario_key, (revenue, margin) in by_scenario.items():
+            for role, amount in (
+                ("revenue_uplift", revenue),
+                (MARGIN_ROLE[label], margin),
+            ):
+                if not amount:
+                    continue
+                row = {
+                    "tenant_id": org_id,
+                    "initiative_id": iid,
+                    "metric_definition_id": definitions[role],
+                    "scenario_id": scenarios[scenario_key],
+                    "year": year,
+                    "month": month,
+                }
+                existing = c.table("financial_metric_values").select("id")
+                for key, value in row.items():
+                    existing = existing.eq(key, value)
+                if existing.execute().data:
+                    continue
+                c.table("financial_metric_values").insert({**row, "value": dec(amount)}).execute()
+                created += 1
+    print(f"  Created {created} metric values")
 
 
 def seed_financials(c: Client, org_id: str, init_ids: dict[str, str]) -> None:
-    entries = [
-        # TRN-001 — Revenue Growth
-        {"initiative": "rev_asia", "year": 2026, "quarter": 1,
-         "rev_base": 800000, "rev_high": 1200000, "rev_actual": 920000,
-         "gm_base": 320000, "gm_high": 480000, "gm_actual": 368000},
-        {"initiative": "rev_asia", "year": 2026, "quarter": 2,
-         "rev_base": 1000000, "rev_high": 1500000,
-         "gm_base": 400000, "gm_high": 600000},
-        {"initiative": "rev_asia", "year": 2026, "quarter": 3,
-         "rev_base": 1200000, "rev_high": 1800000,
-         "gm_base": 480000, "gm_high": 720000},
-
-        # TRN-002 — Cost Reduction
-        {"initiative": "cost_erp", "year": 2026, "quarter": 3,
-         "rev_base": 0, "rev_high": 0,
-         "gm_base": 500000, "gm_high": 750000},
-        {"initiative": "cost_erp", "year": 2026, "quarter": 4,
-         "rev_base": 0, "rev_high": 0,
-         "gm_base": 750000, "gm_high": 1100000},
-    ]
-
-    for e in entries:
-        iid = init_ids.get(e["initiative"])
-        if not iid:
-            continue
-        existing = (
-            c.table("financial_entries")
-            .select("id")
-            .eq("initiative_id", iid)
-            .eq("year", e["year"])
-            .eq("quarter", e["quarter"])
-            .execute()
-        )
-        if existing.data:
-            continue
-        c.table("financial_entries").insert({
-            "tenant_id": org_id,
-            "initiative_id": iid,
-            "year": e["year"],
-            "quarter": e["quarter"],
-            "revenue_uplift_base": dec(e["rev_base"]),
-            "revenue_uplift_high": dec(e["rev_high"]),
-            "revenue_uplift_actual": dec(e["rev_actual"]) if e.get("rev_actual") else None,
-            "gross_margin_base": dec(e["gm_base"]),
-            "gross_margin_high": dec(e["gm_high"]),
-            "gross_margin_actual": dec(e.get("gm_actual")) if e.get("gm_actual") else None,
-        }).execute()
+    seed_metric_values(c, org_id, init_ids)
 
     # Cost lines for TRN-002
     cost_lines = [
@@ -860,6 +983,15 @@ def seed_financials(c: Client, org_id: str, init_ids: dict[str, str]) -> None:
         iid = init_ids.get(cl["initiative"])
         if not iid:
             continue
+        if (
+            c.table("financial_cost_lines")
+            .select("id")
+            .eq("initiative_id", iid)
+            .eq("name", cl["name"])
+            .execute()
+            .data
+        ):
+            continue
         c.table("financial_cost_lines").insert({
             "tenant_id": org_id,
             "initiative_id": iid,
@@ -872,7 +1004,7 @@ def seed_financials(c: Client, org_id: str, init_ids: dict[str, str]) -> None:
             "is_recurring": cl["is_recurring"],
         }).execute()
 
-    print(f"  Created {len(entries)} financial entries + {len(cost_lines)} cost lines")
+    print(f"  Created {len(cost_lines)} cost lines")
 
 
 def seed_executive_control_tower(
@@ -1345,11 +1477,17 @@ def main() -> None:
     print("1. Organization...")
     org_id = seed_org(c)
 
+    print("\n1b. Tenant bootstrap (financial metric catalogue, scenarios, settings)...")
+    print(f"  {TenantBootstrapService(c).bootstrap_tenant(org_id)}")
+
+    print("\n1c. Stage gates...")
+    seed_stage_gates(c, org_id)
+
     print("\n2. Business Units...")
     bu_ids = seed_business_units(c, org_id)
 
     print("\n3. Workstreams...")
-    ws_ids = seed_workstreams(c, org_id, bu_ids)
+    ws_ids = seed_workstreams(c, org_id)
 
     print("\n4. Users...")
     user_ids = seed_users(c, org_id, ws_ids, required_seed_password())
@@ -1360,6 +1498,7 @@ def main() -> None:
 
     print("\n5. Initiatives...")
     init_ids = seed_initiatives(c, org_id, ws_ids, user_ids)
+    link_initiative_business_units(c, org_id, bu_ids, ws_ids)
 
     print("\n6. Milestones...")
     seed_milestones(c, org_id, init_ids, user_ids)

@@ -57,22 +57,22 @@ type ComplianceFilter = 'all' | 'nuclear' | 'overdue' | 'on_time';
 
       <!-- Stats Bar -->
       <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8" data-testid="status-compliance-summary">
-        <div class="card p-6 bg-white dark:bg-[#1e1b2e] border border-[var(--t-border)] rounded-lg shadow-sm">
+        <div class="card p-6 bg-[var(--t-surface)] border border-[var(--t-border)] shadow-sm">
           <p class="text-sm font-medium text-[var(--t-text-secondary)]">Total Initiatives</p>
           <p class="text-3xl font-bold mt-1">{{ stats()?.summary?.total || 0 }}</p>
         </div>
-        <div class="card p-6 bg-white dark:bg-[#1e1b2e] border border-[var(--t-border)] rounded-lg shadow-sm">
+        <div class="card p-6 bg-[var(--t-surface)] border border-[var(--t-border)] shadow-sm">
           <p class="text-sm font-medium text-[var(--t-text-secondary)]">On Time</p>
           <div class="flex items-center gap-2 mt-1">
             <p class="text-3xl font-bold text-emerald-500">{{ stats()?.summary?.on_time || 0 }}</p>
             <span class="badge-emerald px-2 py-0.5 rounded text-xs font-semibold">WEEKLY</span>
           </div>
         </div>
-        <div class="card p-6 bg-white dark:bg-[#1e1b2e] border border-[var(--t-border)] rounded-lg shadow-sm">
+        <div class="card p-6 bg-[var(--t-surface)] border border-[var(--t-border)] shadow-sm">
           <p class="text-sm font-medium text-[var(--t-text-secondary)]">Overdue</p>
           <p class="text-3xl font-bold mt-1 text-amber-500">{{ stats()?.summary?.overdue || 0 }}</p>
         </div>
-        <div class="card p-6 bg-white dark:bg-[#1e1b2e] border border-[var(--t-border)] rounded-lg shadow-sm">
+        <div class="card p-6 bg-[var(--t-surface)] border border-[var(--t-border)] shadow-sm">
           <p class="text-sm font-medium text-[var(--t-text-secondary)]">Nuclear</p>
           <p class="text-3xl font-bold mt-1 text-red-500">{{ stats()?.summary?.nuclear || 0 }}</p>
         </div>
@@ -121,7 +121,7 @@ type ComplianceFilter = 'all' | 'nuclear' | 'overdue' | 'on_time';
           }
         </div>
 
-        <div class="card overflow-hidden bg-white dark:bg-[#1e1b2e] border border-[var(--t-border)] rounded-lg shadow-sm" data-testid="status-compliance-list">
+        <div class="card overflow-hidden bg-[var(--t-surface)] border border-[var(--t-border)] shadow-sm" data-testid="status-compliance-list">
           <table class="w-full text-left border-collapse">
             <thead>
               <tr class="bg-[var(--t-surface)] border-b border-[var(--t-border)]">
@@ -189,7 +189,7 @@ type ComplianceFilter = 'all' | 'nuclear' | 'overdue' | 'on_time';
       @if (activeTab() === 'recent') {
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
           @for (update of recentUpdates(); track update.id) {
-            <div class="card p-6 bg-white dark:bg-[#1e1b2e] border border-[var(--t-border)] rounded-lg shadow-sm hover:shadow-md transition-all">
+            <div class="card p-6 bg-[var(--t-surface)] border border-[var(--t-border)] shadow-sm hover:shadow-md transition-all">
               <div class="flex justify-between items-start mb-4">
                 <div>
                   <h3 class="font-bold text-lg">{{ update.initiative_name }}</h3>
@@ -219,7 +219,7 @@ type ComplianceFilter = 'all' | 'nuclear' | 'overdue' | 'on_time';
 
       <!-- Nudge Log Tab -->
       @if (activeTab() === 'nudges') {
-        <div class="card overflow-hidden bg-white dark:bg-[#1e1b2e] border border-[var(--t-border)] rounded-lg shadow-sm" data-testid="status-nudge-log">
+        <div class="card overflow-hidden bg-[var(--t-surface)] border border-[var(--t-border)] shadow-sm" data-testid="status-nudge-log">
           <table class="w-full text-left border-collapse">
             <thead>
               <tr class="bg-[var(--t-surface)] border-b border-[var(--t-border)]">
@@ -236,7 +236,7 @@ type ComplianceFilter = 'all' | 'nuclear' | 'overdue' | 'on_time';
                   <td class="px-6 py-4 font-medium">{{ nudge.initiatives?.name }}</td>
                   <td class="px-6 py-4 text-[var(--t-text-secondary)]">{{ nudge.users?.display_name || 'System' }}</td>
                   <td class="px-6 py-4 text-right">
-                    <span class="badge-purple px-2 py-1 rounded text-[10px] font-bold uppercase">{{ nudge.channel }}</span>
+                    <span class="badge-teal px-2 py-1 rounded text-[10px] font-bold uppercase">{{ nudge.channel }}</span>
                   </td>
                 </tr>
               } @empty {
@@ -301,7 +301,7 @@ export class StatusUpdatesComponent implements OnInit {
       case 'on_time': return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400';
       case 'overdue': return 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400';
       case 'nuclear': return 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400';
-      default: return 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-400';
+      default: return 'bg-[var(--t-surface-raised)] text-[var(--t-text-secondary)]';
     }
   }
 
@@ -310,7 +310,7 @@ export class StatusUpdatesComponent implements OnInit {
       case 'green': return 'bg-emerald-500 text-white';
       case 'amber': return 'bg-amber-500 text-white';
       case 'red': return 'bg-red-500 text-white';
-      default: return 'bg-gray-500 text-white';
+      default: return 'bg-[var(--t-text-tertiary)] text-[var(--t-surface)]';
     }
   }
 }

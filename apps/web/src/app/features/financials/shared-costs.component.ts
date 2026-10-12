@@ -89,6 +89,7 @@ interface AllocationWeightItem {
 }
 
 interface AllocationRule {
+  configured_percentage_total: string;
   id: string;
   pool_id: string;
   name: string;
@@ -1090,9 +1091,7 @@ export class SharedCostsComponent implements OnInit {
   }
 
   configuredPercentageTotal(rule: AllocationRule): string {
-    return rule.structured_weights
-      .reduce((total, row) => total + this.parseMoney(row.percentage), 0)
-      .toFixed(4);
+    return rule.configured_percentage_total;
   }
 
   canPreviewSelectedRule(): boolean {
@@ -1106,23 +1105,9 @@ export class SharedCostsComponent implements OnInit {
     if (!weights.length) {
       return `${this.methodLabel(rule.allocation_method)} requires structured weight rows before preview.`;
     }
-    if (rule.allocation_method === 'fixed_percentage') {
-      const total = weights.reduce((sum, row) => sum + this.parseMoney(row.percentage), 0);
-      return Math.abs(total - 100) <= 0.0001
-        ? null
-        : `Fixed percentage weights must total 100%. Current total is ${total.toFixed(4)}%.`;
-    }
-    if (rule.allocation_method === 'manual_amount') {
-      const total = weights.reduce((sum, row) => sum + this.parseMoney(row.manual_amount), 0);
-      const poolAmount = this.parseMoney(this.selectedPool()?.amount_plan);
-      if (total <= 0) return 'Manual amount weights must total more than zero.';
-      if (poolAmount > 0 && Math.abs(total - poolAmount) > 0.01) {
-        return `Manual amount weights must match the pool plan amount. Current total is ${this.formatMoney(total)}.`;
-      }
-      return null;
-    }
-    const total = weights.reduce((sum, row) => sum + this.parseMoney(row.weight_value), 0);
-    return total > 0 ? null : 'Structured weights must total more than zero.';
+    // The preview API validates exact Decimal totals and returns actionable
+    // issues; browser floating-point tolerances must not decide validity.
+    return null;
   }
 
   allocationPercent(pool: SharedCostPool): number {

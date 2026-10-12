@@ -1,5 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { catchError, distinctUntilChanged, map, of, switchMap, tap } from 'rxjs';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 
@@ -173,6 +175,7 @@ interface PublishedGuide extends GuideSummary {
 })
 export class PlatformGuidesComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
@@ -195,18 +198,32 @@ export class PlatformGuidesComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.api.get<{ items: GuideSummary[] }>('/platform/guides').subscribe({
-      next: response => {
-        const items = response.items || [];
-        this.guides.set(items);
-        const requestedSlug = this.route.snapshot.paramMap.get('slug');
-        const selected = items.find(item => item.slug === requestedSlug) || items[0];
-        if (selected) this.loadGuide(selected.slug, false);
-        else this.loading.set(false);
-      },
-      error: err => {
+    this.api.get<{ items: GuideSummary[] }>('/platform/guides').pipe(
+      tap(response => this.guides.set(response.items || [])),
+      switchMap(() => this.route.paramMap),
+      map(params => params.get('slug') || this.guides()[0]?.slug || null),
+      distinctUntilChanged(),
+      tap(slug => {
+        this.selectedSlug.set(slug);
+        this.guide.set(null);
+        this.error.set(null);
+        this.loading.set(Boolean(slug));
+      }),
+      switchMap(slug => slug ? this.api.get<PublishedGuide>(`/platform/guides/${slug}`).pipe(
+        catchError(() => {
+          this.error.set('Could not load the selected guide. Choose another guide or reload to retry.');
+          return of(null);
+        }),
+      ) : of(null)),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
+      next: guide => {
+        this.guide.set(guide);
         this.loading.set(false);
-        this.error.set(err.error?.detail || 'Could not load published guides.');
+      },
+      error: () => {
+        this.loading.set(false);
+        this.error.set('Could not load published guides. Reload to retry.');
       },
     });
   }
@@ -225,23 +242,6 @@ export class PlatformGuidesComponent implements OnInit {
   }
 
   protected openGuide(slug: string): void {
-    this.loadGuide(slug, true);
-  }
-
-  private loadGuide(slug: string, updateUrl: boolean): void {
-    this.loading.set(true);
-    this.error.set(null);
-    this.selectedSlug.set(slug);
-    this.api.get<PublishedGuide>(`/platform/guides/${slug}`).subscribe({
-      next: response => {
-        this.guide.set(response);
-        this.loading.set(false);
-        if (updateUrl) void this.router.navigate(['/platform/guides', slug]);
-      },
-      error: err => {
-        this.loading.set(false);
-        this.error.set(err.error?.detail || 'Could not load the selected guide.');
-      },
-    });
+    void this.router.navigate(['/platform/guides', slug]);
   }
 }

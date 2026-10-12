@@ -105,7 +105,8 @@ def test_create_get_update_delete(admin_token: str) -> None:
     iid = created["id"]
     code = created["initiative_code"]
     assert code.startswith("TRN-")
-    assert created["stage"] == "scoping"
+    # New initiatives start at the first configured stage gate's from_stage.
+    assert created["stage"] == "identified"
     assert created["rag_status"] == "green"
 
     # Get

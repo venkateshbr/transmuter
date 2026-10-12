@@ -1,5 +1,5 @@
 module.exports = {
-  extends: ['@commitlint/config-conventional'],
+  extends: [require.resolve('./apps/web/node_modules/@commitlint/config-conventional')],
   rules: {
     'type-enum': [2, 'always', [
       'feat', 'fix', 'refactor', 'docs', 'style', 'test',

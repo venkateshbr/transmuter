@@ -191,3 +191,59 @@ class FakeBillingUserQuery:
             self._client.user.update(self._payload)
             return SimpleNamespace(data=[self._client.user])
         return SimpleNamespace(data={**self._client.user})
+
+
+@pytest.mark.parametrize("intent_id", ["", "foreign", "33333333-3333-3333-3333-333333333333"])
+def test_foreign_checkout_cannot_provision(monkeypatch, intent_id: str) -> None:
+    service = BillingProvisioningService(SimpleNamespace())  # type: ignore[arg-type]
+    monkeypatch.setattr(service, "_get_signup_intent", lambda _: None)
+    assert service.provision_checkout_session(
+        {
+            "id": "cs_test_foreign",
+            "status": "complete",
+            "payment_status": "paid",
+            "metadata": {"signup_intent_id": intent_id, "organization_name": "Foreign"},
+        }
+    ) == {"provisioning_status": "signup_intent_not_matched"}
+
+
+@pytest.mark.parametrize(
+    "session_id,payment,expected",
+    [
+        ("cs_test_other", "paid", "checkout_session_not_matched"),
+        ("cs_test_local", "unpaid", "pending_payment"),
+    ],
+)
+def test_checkout_requires_bound_paid_session(monkeypatch, session_id, payment, expected) -> None:
+    service = BillingProvisioningService(SimpleNamespace())  # type: ignore[arg-type]
+    monkeypatch.setattr(
+        service,
+        "_get_signup_intent",
+        lambda _: {
+            "stripe_checkout_session_id": "cs_test_local",
+        },
+    )
+    assert service.provision_checkout_session(
+        {
+            "id": session_id,
+            "status": "complete",
+            "payment_status": payment,
+            "metadata": {"signup_intent_id": TENANT_ID},
+        }
+    ) == {"provisioning_status": expected}
+
+
+def test_legacy_pending_password_is_encrypted(monkeypatch) -> None:
+    from app.core.config import settings
+    from app.core.crypto import decrypt_secret
+
+    monkeypatch.setattr(settings, "encryption_key", "local-synthetic-encryption-key-609")
+    protected = BillingProvisioningService._protect_signup_metadata(
+        {
+            "initial_password": "SyntheticPassword609!",
+            "checkout_url": "https://example.com",
+        }
+    )
+    assert "initial_password" not in protected
+    assert protected["initial_password_encrypted"] != "SyntheticPassword609!"
+    assert decrypt_secret(protected["initial_password_encrypted"]) == "SyntheticPassword609!"

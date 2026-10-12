@@ -338,7 +338,7 @@ class MilestoneService:
         milestone_id: str,
         dependency_id: str,
     ) -> None:
-        ms = self._assert_exists(milestone_id)
+        self._assert_exists(milestone_id)
         deps = self._repo.get_dependencies(milestone_id)
         target_dep = next((d for d in deps if d["id"] == dependency_id), None)
 
@@ -355,8 +355,7 @@ class MilestoneService:
             dependency_id,
             before_data=target_dep,
         )
-        self._recalc_pressure(milestone_id, ms["initiative_id"])
-        self._recalc_pressure(target_dep["upstream_milestone_id"], ms["initiative_id"])
+        # The database DELETE trigger refreshes both ends atomically.
 
     def list_all_dependencies(self) -> DependencyListResponse:
         """List all dependencies across the portfolio."""
@@ -486,19 +485,7 @@ class MilestoneService:
         ms = self._repo.get(milestone_id)
         if not ms:
             return
-        result = self._calc_pressure(ms)
-        self._repo.update(
-            milestone_id,
-            {
-                "pressure_score": result.pressure_score,
-                "pressure_blast_radius": result.blast_radius,
-                "pressure_dep_urgency": result.dep_urgency,
-                "pressure_cluster": result.cluster,
-                "pressure_slack": result.slack,
-                "pressure_checklist": result.checklist,
-                "pressure_self_status": result.self_status,
-            },
-        )
+        self._repo.recalculate_pressure(milestone_id)
 
     @staticmethod
     def _score(value: object) -> Decimal:

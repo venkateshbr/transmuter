@@ -5,6 +5,15 @@ GitHub remains the workflow system of record: every release entry should link th
 issue, PR, commit, dev validation evidence, schema SQL, and production promotion
 status.
 
+## Baseline remediation — 2026-10-13
+
+- Governing [#600](https://github.com/venkateshbr/transmuter/issues/600), [PR #606](https://github.com/venkateshbr/transmuter/pull/606); source branch `chore/600-release-baseline-review`.
+- [Review evidence](RELEASE_BASELINE_REVIEW_2026_10_12.md) and [native browser coverage](../user-guides/local-release-guide-browser-validation.md).
+- Fresh local acceptance passed:84 tables/zero drift,747 Python,18 real HTTP,broad UI,nine roles,three headed native Chrome journeys25.5s. Financial, dependency, schema-copy and role authorization fixes included. Additional billing isolation/encrypted credential checks passed.
+- Development immutable rollout, exact main SHA and public acceptance are pending; record verified image IDs/revisions and backup checksum after execution.
+- Production remains stopped; no promotion is authorized by this entry. Tag is not created yet.
+- Stripe checkout is conditional on sandbox ownership; Microsoft connected-provider acceptance remains external. These are not described as passed.
+
 ## Process
 
 1. During feature work, deploy to Hostinger dev with:

@@ -1,0 +1,58 @@
+# Local test stack: API + web, built from the working tree.
+# Supabase is provided by the Supabase CLI stack (`supabase start`, project "transmuter"),
+# reached over its Docker network. Do not run this file directly; use scripts/local/up.sh.
+name: transmuter-local
+
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile.prod
+    image: transmuter-api:local-test
+    container_name: transmuter-local-api
+    env_file: .env.local
+    environment:
+      SUPABASE_TARGET: local
+      SUPABASE_SCHEMA: public
+      SUPABASE_LOCAL_URL: http://supabase_kong_transmuter:8000
+      DATABASE_LOCAL_URL: ""
+      DATABASE_URL: ""
+      AI_ENABLED: "false"
+      DEBUG: "true"
+      AUTH_LOGIN_RATE_LIMIT: "1000"
+      PLATFORM_ADMIN_EMAILS: platform-admin@ishirock.dev
+      APP_PUBLIC_URL: http://localhost:4300
+    ports:
+      - "127.0.0.1:8000:8001"
+    networks: [supabase]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8001/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build:
+      context: ../../apps/web
+      dockerfile: Dockerfile
+    image: transmuter-web:local-test
+    container_name: transmuter-local-web
+    environment:
+      TRANSMUTER_API_URL: /api
+      TRANSMUTER_ENVIRONMENT: local
+    ports:
+      - "127.0.0.1:4300:80"
+    networks: [supabase]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+networks:
+  supabase:
+    external: true
+    name: supabase_network_transmuter

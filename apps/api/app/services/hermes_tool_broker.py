@@ -11,6 +11,7 @@ from fastapi import HTTPException, status
 from supabase import Client
 
 from app.core.auth import CurrentUser
+from app.core.pii import mask_pii
 from app.services.hermes_context import HermesToolContext
 from app.services.hermes_read_packs import HermesReadPackService
 
@@ -57,7 +58,8 @@ class HermesToolBrokerService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Hermes tool is not available",
             )
-        return handler()
+        names = read_packs.registry.user_display_names()
+        return mask_pii(handler(), names)
 
     def _canonical_user(self, context: HermesToolContext) -> CurrentUser:
         try:

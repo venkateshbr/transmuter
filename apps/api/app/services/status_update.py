@@ -10,6 +10,7 @@ from fastapi import HTTPException, status
 from supabase import Client
 
 from app.agents.status_update_agent import draft_status_update
+from app.core.pii import tenant_display_names
 from app.domain.status_updates import (
     NudgeCreate,
     NudgeResponse,
@@ -119,7 +120,9 @@ class StatusUpdateService:
         context = InitiativeContextService(self._repo.client, self._tenant_id).pull_context(
             initiative_id
         )
-        return await draft_status_update(context)
+        return await draft_status_update(
+            context, tenant_display_names(self._repo.client, str(self._tenant_id))
+        )
 
     def get_compliance_stats(self) -> StatusComplianceResponse:
         rows = self._repo.list_compliance()

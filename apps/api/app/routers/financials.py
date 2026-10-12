@@ -7,6 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile
 from fastapi.responses import Response
+from starlette.concurrency import run_in_threadpool
 from supabase import Client
 
 from app.core.auth import CurrentUser, get_current_user
@@ -126,7 +127,7 @@ def _admin_svc(
 @router.get(
     "/initiatives/{initiative_id}/financials", response_model=ConfigurableFinancialGridResponse
 )
-async def get_financials(
+def get_financials(
     initiative_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -140,7 +141,7 @@ async def get_financials(
 @router.put(
     "/initiatives/{initiative_id}/financials", response_model=ConfigurableFinancialGridResponse
 )
-async def update_financials(
+def update_financials(
     initiative_id: str,
     body: ConfigurableFinancialGridUpdate,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -157,7 +158,7 @@ async def update_financials(
     response_model=FinancialBenefitLine,
     status_code=201,
 )
-async def create_benefit_line(
+def create_benefit_line(
     initiative_id: str,
     body: FinancialBenefitLineCreate,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -172,7 +173,7 @@ async def create_benefit_line(
     "/initiatives/{initiative_id}/financials/benefit-lines/{benefit_line_id}",
     status_code=204,
 )
-async def delete_benefit_line(
+def delete_benefit_line(
     initiative_id: str,
     benefit_line_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -187,7 +188,7 @@ async def delete_benefit_line(
     "/initiatives/{initiative_id}/financials/benefit-lines/{benefit_line_id}/submit",
     response_model=FinancialBenefitLine,
 )
-async def submit_benefit_line_for_validation(
+def submit_benefit_line_for_validation(
     initiative_id: str,
     benefit_line_id: str,
     body: FinancialBenefitLineValidationRequest,
@@ -205,7 +206,7 @@ async def submit_benefit_line_for_validation(
     "/initiatives/{initiative_id}/financials/benefit-lines/{benefit_line_id}/validate",
     response_model=FinancialBenefitLine,
 )
-async def validate_benefit_line(
+def validate_benefit_line(
     initiative_id: str,
     benefit_line_id: str,
     body: FinancialBenefitLineValidationRequest,
@@ -222,7 +223,7 @@ async def validate_benefit_line(
     "/initiatives/{initiative_id}/financials/benefit-lines/{benefit_line_id}/reject",
     response_model=FinancialBenefitLine,
 )
-async def reject_benefit_line(
+def reject_benefit_line(
     initiative_id: str,
     benefit_line_id: str,
     body: FinancialBenefitLineValidationRequest,
@@ -239,7 +240,7 @@ async def reject_benefit_line(
     "/initiatives/{initiative_id}/financials/benefit-lines/{benefit_line_id}/handoff",
     response_model=FinancialBenefitLine,
 )
-async def update_benefit_line_handoff(
+def update_benefit_line_handoff(
     initiative_id: str,
     benefit_line_id: str,
     body: FinancialBenefitLineHandoffUpdate,
@@ -257,7 +258,7 @@ async def update_benefit_line_handoff(
     "/initiatives/{initiative_id}/financials/benefit-lines/{benefit_line_id}/validation-events",
     response_model=list[FinancialBenefitLineValidationEvent],
 )
-async def list_benefit_line_validation_events(
+def list_benefit_line_validation_events(
     initiative_id: str,
     benefit_line_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -272,7 +273,7 @@ async def list_benefit_line_validation_events(
     "/initiatives/{initiative_id}/financials/baseline",
     response_model=InitiativeAnnualBaselineResponse,
 )
-async def get_initiative_annual_baseline(
+def get_initiative_annual_baseline(
     initiative_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -288,7 +289,7 @@ async def get_initiative_annual_baseline(
     "/initiatives/{initiative_id}/financials/baseline",
     response_model=InitiativeAnnualBaselineResponse,
 )
-async def update_initiative_annual_baseline(
+def update_initiative_annual_baseline(
     initiative_id: str,
     body: InitiativeAnnualBaselineUpdate,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -304,7 +305,7 @@ async def update_initiative_annual_baseline(
     "/initiatives/{initiative_id}/bankable-plan",
     response_model=BankablePlanResponse,
 )
-async def get_bankable_plan(
+def get_bankable_plan(
     initiative_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -318,7 +319,7 @@ async def get_bankable_plan(
     "/initiatives/{initiative_id}/bankable-plan/history",
     response_model=list[BankablePlanVersion],
 )
-async def list_bankable_plan_history(
+def list_bankable_plan_history(
     initiative_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -332,7 +333,7 @@ async def list_bankable_plan_history(
     "/initiatives/{initiative_id}/bankable-plan/rebaseline",
     response_model=GateSubmissionItem,
 )
-async def request_bankable_plan_rebaseline(
+def request_bankable_plan_rebaseline(
     initiative_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[GovernanceService, Depends(_governance_svc)],
@@ -347,7 +348,7 @@ async def request_bankable_plan_rebaseline(
     "/initiatives/{initiative_id}/benefit-ledger",
     response_model=list[BenefitLedgerEntry],
 )
-async def list_benefit_ledger_entries(
+def list_benefit_ledger_entries(
     initiative_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -362,7 +363,7 @@ async def list_benefit_ledger_entries(
     response_model=BenefitLedgerEntry,
     status_code=201,
 )
-async def create_benefit_ledger_entry(
+def create_benefit_ledger_entry(
     initiative_id: str,
     body: BenefitLedgerEntryCreate,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -378,7 +379,7 @@ async def create_benefit_ledger_entry(
     "/initiatives/{initiative_id}/benefit-ledger/{entry_id}",
     response_model=BenefitLedgerEntry,
 )
-async def update_benefit_ledger_entry(
+def update_benefit_ledger_entry(
     initiative_id: str,
     entry_id: str,
     body: BenefitLedgerEntryUpdate,
@@ -395,7 +396,7 @@ async def update_benefit_ledger_entry(
     "/initiatives/{initiative_id}/benefit-ledger/{entry_id}",
     status_code=204,
 )
-async def delete_benefit_ledger_entry(
+def delete_benefit_ledger_entry(
     initiative_id: str,
     entry_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -417,14 +418,14 @@ async def import_benefit_ledger(
     file: UploadFile = File(...),
 ) -> BenefitLedgerImportResult:
     assert_can_manage_benefit_realization(current_user)
-    return svc.import_benefit_ledger_csv(await file.read())
+    return await run_in_threadpool(svc.import_benefit_ledger_csv, await file.read())
 
 
 @router.get(
     "/benefit-ledger/summary",
     response_model=BenefitLedgerRollupSummaryResponse,
 )
-async def get_benefit_ledger_rollup_summary(
+def get_benefit_ledger_rollup_summary(
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
     granularity: BenefitLedgerGranularity = Query("monthly"),
@@ -438,7 +439,7 @@ async def get_benefit_ledger_rollup_summary(
     "/initiatives/{initiative_id}/benefit-ledger/summary",
     response_model=BenefitLedgerSummaryResponse,
 )
-async def get_benefit_ledger_summary(
+def get_benefit_ledger_summary(
     initiative_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -453,7 +454,7 @@ async def get_benefit_ledger_summary(
     "/admin/financial-governance",
     response_model=FinancialGovernanceSettings,
 )
-async def get_financial_governance_settings(
+def get_financial_governance_settings(
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_admin_svc)],
 ) -> FinancialGovernanceSettings:
@@ -465,7 +466,7 @@ async def get_financial_governance_settings(
     "/admin/financial-governance",
     response_model=FinancialGovernanceSettings,
 )
-async def update_financial_governance_settings(
+def update_financial_governance_settings(
     body: FinancialGovernanceSettingsUpdate,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_admin_svc)],
@@ -478,7 +479,7 @@ async def update_financial_governance_settings(
     "/workstreams/{workstream_id}/target-lock/preview",
     response_model=WorkstreamTargetPreviewResponse,
 )
-async def preview_workstream_target_lock(
+def preview_workstream_target_lock(
     workstream_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -492,7 +493,7 @@ async def preview_workstream_target_lock(
     "/workstreams/{workstream_id}/target-lock",
     response_model=WorkstreamTargetLockResponse,
 )
-async def get_workstream_target_lock_history(
+def get_workstream_target_lock_history(
     workstream_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -506,7 +507,7 @@ async def get_workstream_target_lock_history(
     response_model=WorkstreamTargetLockVersion,
     status_code=201,
 )
-async def lock_workstream_target(
+def lock_workstream_target(
     workstream_id: str,
     body: WorkstreamTargetLockRequest,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -520,7 +521,7 @@ async def lock_workstream_target(
     "/initiatives/{initiative_id}/financials/selections",
     response_model=InitiativeFinancialSelectionsResponse,
 )
-async def get_financial_selections(
+def get_financial_selections(
     initiative_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -534,7 +535,7 @@ async def get_financial_selections(
     "/initiatives/{initiative_id}/financials/selections",
     response_model=InitiativeFinancialSelectionsResponse,
 )
-async def update_financial_selections(
+def update_financial_selections(
     initiative_id: str,
     body: InitiativeFinancialSelections,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -549,7 +550,7 @@ async def update_financial_selections(
     "/initiatives/{initiative_id}/financials/forecasts",
     response_model=FinancialForecastResponse,
 )
-async def list_financial_forecasts(
+def list_financial_forecasts(
     initiative_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -563,7 +564,7 @@ async def list_financial_forecasts(
     "/initiatives/{initiative_id}/financials/forecasts",
     response_model=FinancialForecastResponse,
 )
-async def update_financial_forecasts(
+def update_financial_forecasts(
     initiative_id: str,
     body: list[FinancialForecastUpdate],
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -575,7 +576,7 @@ async def update_financial_forecasts(
 
 
 @router.get("/initiatives/{initiative_id}/financials/export.xlsx")
-async def export_financials_workbook(
+def export_financials_workbook(
     initiative_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -608,7 +609,7 @@ async def import_financials_workbook(
 ) -> FinancialGridResponse:
     """Import financial entries and cost lines from an XLSX workbook."""
     assert_can_manage_initiative_financials(client, current_user, initiative_id)
-    return svc.import_workbook(initiative_id, await file.read())
+    return await run_in_threadpool(svc.import_workbook, initiative_id, await file.read())
 
 
 # ── Cost Lines ────────────────────────────────────────────────────────────────
@@ -618,7 +619,7 @@ async def import_financials_workbook(
     "/initiatives/{initiative_id}/financials/cost-lines",
     response_model=CostLineListResponse,
 )
-async def list_cost_lines(
+def list_cost_lines(
     initiative_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -633,7 +634,7 @@ async def list_cost_lines(
     response_model=CostLineItem,
     status_code=201,
 )
-async def create_cost_line(
+def create_cost_line(
     initiative_id: str,
     body: CostLineCreate,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -648,7 +649,7 @@ async def create_cost_line(
     "/initiatives/{initiative_id}/financials/cost-lines/{cost_line_id}",
     response_model=CostLineItem,
 )
-async def update_cost_line(
+def update_cost_line(
     initiative_id: str,
     cost_line_id: str,
     body: CostLineUpdate,
@@ -664,7 +665,7 @@ async def update_cost_line(
     "/initiatives/{initiative_id}/financials/cost-lines/{cost_line_id}",
     status_code=204,
 )
-async def delete_cost_line(
+def delete_cost_line(
     initiative_id: str,
     cost_line_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -679,7 +680,7 @@ async def delete_cost_line(
     "/admin/financial-configuration",
     response_model=FinancialConfigurationResponse,
 )
-async def get_financial_configuration(
+def get_financial_configuration(
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
 ) -> FinancialConfigurationResponse:
@@ -691,7 +692,7 @@ async def get_financial_configuration(
     "/financial-configuration",
     response_model=FinancialConfigurationResponse,
 )
-async def get_readonly_financial_configuration(
+def get_readonly_financial_configuration(
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
 ) -> FinancialConfigurationResponse:
@@ -703,7 +704,7 @@ async def get_readonly_financial_configuration(
     "/financial-engine-configuration",
     response_model=FinancialEngineConfigurationResponse,
 )
-async def get_financial_engine_configuration(
+def get_financial_engine_configuration(
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
 ) -> FinancialEngineConfigurationResponse:
@@ -715,7 +716,7 @@ async def get_financial_engine_configuration(
     "/financial-engine/annual-baselines",
     response_model=TenantAnnualBaselineResponse,
 )
-async def get_readonly_tenant_annual_baselines(
+def get_readonly_tenant_annual_baselines(
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
     baseline_year: int | None = Query(None, ge=2020, le=2060),
@@ -728,7 +729,7 @@ async def get_readonly_tenant_annual_baselines(
     "/admin/financial-engine/annual-baselines",
     response_model=TenantAnnualBaselineResponse,
 )
-async def get_tenant_annual_baselines(
+def get_tenant_annual_baselines(
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
     baseline_year: int | None = Query(None, ge=2020, le=2060),
@@ -741,7 +742,7 @@ async def get_tenant_annual_baselines(
     "/admin/financial-engine/annual-baselines",
     response_model=TenantAnnualBaselineResponse,
 )
-async def update_tenant_annual_baselines(
+def update_tenant_annual_baselines(
     body: TenantAnnualBaselineUpdate,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -754,7 +755,7 @@ async def update_tenant_annual_baselines(
     "/admin/financial-engine/reporting-settings",
     response_model=FinancialReportingSettings,
 )
-async def update_financial_reporting_settings(
+def update_financial_reporting_settings(
     body: FinancialReportingSettingsUpdate,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_admin_svc)],
@@ -768,7 +769,7 @@ async def update_financial_reporting_settings(
     response_model=FinancialMetricDefinition,
     status_code=201,
 )
-async def create_financial_metric_definition(
+def create_financial_metric_definition(
     body: FinancialMetricDefinitionCreate,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -781,7 +782,7 @@ async def create_financial_metric_definition(
     "/admin/financial-engine/metrics/{metric_definition_id}",
     response_model=FinancialMetricDefinition,
 )
-async def update_financial_metric_definition(
+def update_financial_metric_definition(
     metric_definition_id: str,
     body: FinancialMetricDefinitionUpdate,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -795,7 +796,7 @@ async def update_financial_metric_definition(
     "/admin/financial-engine/metrics/{metric_definition_id}/deletion-impact",
     response_model=FinancialMetricDeletionImpact,
 )
-async def get_financial_metric_deletion_impact(
+def get_financial_metric_deletion_impact(
     metric_definition_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -809,7 +810,7 @@ async def get_financial_metric_deletion_impact(
     status_code=204,
     response_class=Response,
 )
-async def delete_financial_metric_definition(
+def delete_financial_metric_definition(
     metric_definition_id: str,
     body: FinancialMetricDeleteRequest,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -825,7 +826,7 @@ async def delete_financial_metric_definition(
     response_model=FinancialScenarioDefinition,
     status_code=201,
 )
-async def create_financial_scenario_definition(
+def create_financial_scenario_definition(
     body: FinancialScenarioDefinitionCreate,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -838,7 +839,7 @@ async def create_financial_scenario_definition(
     "/admin/financial-engine/scenarios/{scenario_id}",
     response_model=FinancialScenarioDefinition,
 )
-async def update_financial_scenario_definition(
+def update_financial_scenario_definition(
     scenario_id: str,
     body: FinancialScenarioDefinitionUpdate,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -853,7 +854,7 @@ async def update_financial_scenario_definition(
     response_model=FinancialCostCategory,
     status_code=201,
 )
-async def create_financial_cost_category(
+def create_financial_cost_category(
     body: FinancialCostCategory,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -866,7 +867,7 @@ async def create_financial_cost_category(
     "/admin/financial-engine/cost-categories/{cost_category_id}",
     response_model=FinancialCostCategory,
 )
-async def update_financial_cost_category(
+def update_financial_cost_category(
     cost_category_id: str,
     body: FinancialCostCategory,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -881,7 +882,7 @@ async def update_financial_cost_category(
     response_model=FinancialBridgeRow,
     status_code=201,
 )
-async def create_financial_bridge_row(
+def create_financial_bridge_row(
     body: FinancialBridgeRow,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -894,7 +895,7 @@ async def create_financial_bridge_row(
     "/admin/financial-engine/bridge-rows/{bridge_row_id}",
     response_model=FinancialBridgeRow,
 )
-async def update_financial_bridge_row(
+def update_financial_bridge_row(
     bridge_row_id: str,
     body: FinancialBridgeRow,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -909,7 +910,7 @@ async def update_financial_bridge_row(
     response_model=FinancialAttributeDefinition,
     status_code=201,
 )
-async def create_financial_attribute_definition(
+def create_financial_attribute_definition(
     body: FinancialAttributeDefinition,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -922,7 +923,7 @@ async def create_financial_attribute_definition(
     "/admin/financial-engine/attribute-definitions/{attribute_definition_id}",
     response_model=FinancialAttributeDefinition,
 )
-async def update_financial_attribute_definition(
+def update_financial_attribute_definition(
     attribute_definition_id: str,
     body: FinancialAttributeDefinition,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -936,7 +937,7 @@ async def update_financial_attribute_definition(
     "/admin/financial-configuration",
     response_model=FinancialConfigurationResponse,
 )
-async def update_financial_configuration(
+def update_financial_configuration(
     body: FinancialConfigurationUpdate,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -946,7 +947,7 @@ async def update_financial_configuration(
 
 
 @router.post("/admin/financial-configuration/cost-categories/delete")
-async def delete_financial_cost_category(
+def delete_financial_cost_category(
     body: FinancialCategoryDeleteRequest,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -956,7 +957,7 @@ async def delete_financial_cost_category(
 
 
 @router.post("/admin/financial-configuration/metrics/deactivate")
-async def deactivate_financial_metric(
+def deactivate_financial_metric(
     body: FinancialMetricDeactivateRequest,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -972,7 +973,7 @@ async def deactivate_financial_metric(
     "/initiatives/{initiative_id}/financials/value-bridge",
     response_model=ValueBridgeResponse,
 )
-async def get_value_bridge(
+def get_value_bridge(
     initiative_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -987,7 +988,7 @@ async def get_value_bridge(
     "/initiatives/{initiative_id}/financials/scenario-summary",
     response_model=ScenarioFinancialSummary,
 )
-async def get_scenario_summary(
+def get_scenario_summary(
     initiative_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -1002,7 +1003,7 @@ async def get_scenario_summary(
     "/initiatives/{initiative_id}/financials/break-even",
     response_model=BreakEvenResponse,
 )
-async def get_break_even(
+def get_break_even(
     initiative_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -1017,7 +1018,7 @@ async def get_break_even(
     "/initiatives/{initiative_id}/financials/assumptions",
     response_model=FinancialCellAssumptionListResponse,
 )
-async def list_cell_assumptions(
+def list_cell_assumptions(
     initiative_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
@@ -1032,7 +1033,7 @@ async def list_cell_assumptions(
     response_model=FinancialCellAssumption,
     status_code=201,
 )
-async def upsert_cell_assumption(
+def upsert_cell_assumption(
     initiative_id: str,
     body: FinancialCellAssumptionCreate,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -1047,7 +1048,7 @@ async def upsert_cell_assumption(
     "/initiatives/{initiative_id}/financials/assumptions/{assumption_id}",
     response_model=FinancialCellAssumption,
 )
-async def update_cell_assumption(
+def update_cell_assumption(
     initiative_id: str,
     assumption_id: str,
     body: FinancialCellAssumptionUpdate,
@@ -1063,7 +1064,7 @@ async def update_cell_assumption(
     "/initiatives/{initiative_id}/financials/assumptions/{assumption_id}",
     status_code=204,
 )
-async def delete_cell_assumption(
+def delete_cell_assumption(
     initiative_id: str,
     assumption_id: str,
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
@@ -1075,7 +1076,7 @@ async def delete_cell_assumption(
 
 
 @router.get("/portfolio/value-bridge", response_model=ValueBridgeResponse)
-async def get_portfolio_value_bridge(
+def get_portfolio_value_bridge(
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
     basis: PortfolioValueBridgeBasis = Query("all_years"),
@@ -1087,7 +1088,7 @@ async def get_portfolio_value_bridge(
 
 
 @router.get("/portfolio/benefits-register", response_model=PortfolioBenefitsRegisterResponse)
-async def get_portfolio_benefits_register(
+def get_portfolio_benefits_register(
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
     year: int | None = Query(None, ge=2020, le=2060),
@@ -1111,7 +1112,7 @@ async def get_portfolio_benefits_register(
 
 
 @router.get("/portfolio/board-pack.xlsx")
-async def export_portfolio_board_pack(
+def export_portfolio_board_pack(
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
     year: int | None = Query(None, ge=2020, le=2060),
@@ -1127,7 +1128,7 @@ async def export_portfolio_board_pack(
 
 
 @router.get("/portfolio/financials", response_model=PortfolioFinancialsResponse)
-async def get_portfolio_financials(
+def get_portfolio_financials(
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
     granularity: PortfolioGranularity = Query("monthly"),
@@ -1153,7 +1154,7 @@ async def get_portfolio_financials(
 
 
 @router.get("/portfolio/investments-payback", response_model=PortfolioInvestmentPaybackResponse)
-async def get_portfolio_investments_payback(
+def get_portfolio_investments_payback(
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
     value_year: int | None = Query(None, ge=2020, le=2060),
@@ -1177,7 +1178,7 @@ async def get_portfolio_investments_payback(
 
 
 @router.get("/portfolio/initiative-portfolio", response_model=PortfolioInitiativePortfolioResponse)
-async def get_portfolio_initiative_portfolio(
+def get_portfolio_initiative_portfolio(
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
     baseline_year: int | None = Query(None, ge=2020, le=2060),
@@ -1203,7 +1204,7 @@ async def get_portfolio_initiative_portfolio(
 
 
 @router.get("/portfolio/value-ramp", response_model=PortfolioValueRampResponse)
-async def get_portfolio_value_ramp(
+def get_portfolio_value_ramp(
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
     granularity: PortfolioGranularity = Query("monthly"),
@@ -1234,7 +1235,7 @@ async def get_portfolio_value_ramp(
     "/portfolio/financials/contributors",
     response_model=PortfolioFinancialContributorsResponse,
 )
-async def get_portfolio_financial_contributors(
+def get_portfolio_financial_contributors(
     current_user: Annotated[CurrentUser, Depends(get_current_user)],
     svc: Annotated[FinancialService, Depends(_svc)],
     period: str = Query(..., min_length=4),

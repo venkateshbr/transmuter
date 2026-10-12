@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router } from '@angular/router';
-import { of } from 'rxjs';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { BehaviorSubject, Observable, Subject, of } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
 import { PlatformGuidesComponent } from './platform-guides.component';
 
@@ -35,10 +35,12 @@ describe('PlatformGuidesComponent', () => {
       reviewed_at: '2026-08-09',
     },
   ];
+  let routeParams: BehaviorSubject<ReturnType<typeof convertToParamMap>>;
   let getCalls: string[];
   let navigateCalls: unknown[][];
 
   beforeEach(async () => {
+    routeParams = new BehaviorSubject(convertToParamMap({}));
     getCalls = [];
     navigateCalls = [];
     await TestBed.configureTestingModule({
@@ -57,13 +59,14 @@ describe('PlatformGuidesComponent', () => {
         },
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { paramMap: { get: () => null } } },
+          useValue: { paramMap: routeParams },
         },
         {
           provide: Router,
           useValue: {
             navigate: (...args: unknown[]) => {
               navigateCalls.push(args);
+              routeParams.next(convertToParamMap({ slug: (args[0] as string[])[1] }));
               return Promise.resolve(true);
             },
           },
@@ -101,6 +104,28 @@ describe('PlatformGuidesComponent', () => {
     expect(getCalls.at(-1)).toBe('/platform/guides/user-operations');
     expect(navigateCalls.at(-1)?.[0]).toEqual(['/platform/guides', 'user-operations']);
     expect(component.guide().title).toBe('Transmuter User Operations Guide');
+  });
+
+  it('follows browser history and cancels an obsolete guide request', () => {
+    const pending = new Subject<unknown>();
+    let cancelled = false;
+    const api = TestBed.inject(ApiService);
+    const originalGet = api.get.bind(api);
+    api.get = ((path: string) => path.endsWith('/user-operations')
+      ? new Observable<unknown>(subscriber => {
+        const subscription = pending.subscribe(subscriber);
+        return () => { cancelled = true; subscription.unsubscribe(); };
+      })
+      : originalGet(path)) as typeof api.get;
+    const fixture = TestBed.createComponent(PlatformGuidesComponent);
+    fixture.detectChanges();
+    routeParams.next(convertToParamMap({ slug: 'user-operations' }));
+    expect((fixture.componentInstance as any).loading()).toBe(true);
+    routeParams.next(convertToParamMap({ slug: 'administration' }));
+    pending.next({ ...items[1], html: '<p>Late response</p>' });
+    expect(cancelled).toBe(true);
+    expect((fixture.componentInstance as any).guide().slug).toBe('administration');
+    fixture.destroy();
   });
 });
 

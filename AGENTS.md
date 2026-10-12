@@ -112,3 +112,10 @@ Rules:
 - Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
 - After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
 - Run `graphify hook install` once per clone/agent machine so post-commit and post-checkout hooks refresh the local graph automatically.
+
+## Local Docker Test Environment
+- "Test locally" means: run `scripts/local/test.sh` (starts Supabase CLI stack + API + web in Docker, resets DB from
+  `supabase/migrations`, seeds, then runs schema-drift audit, ruff, pytest, tsc, build, and real UI/API E2E against localhost).
+- `scripts/local/up.sh [--reset] [--no-seed]`, `down.sh [--all|--purge]`, `reset.sh`; UI :4300, API :8000, Supabase :54321.
+- Generated, gitignored: `infra/local/.env.local` (local CLI keys only), `scratch/test-credentials.json`. Never point local tests at remote dev/prod.
+- `scripts/local/verify_schema.py` audits table/column names used in API code against the migrated DB.

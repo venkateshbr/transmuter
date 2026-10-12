@@ -1,37 +1,49 @@
-name: Supply-chain IOC scan
+name: Supply-chain security scan
+
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   schedule:
-    - cron: '0 6 * * 1'  # Monday 6am UTC
+    - cron: "0 6 * * 1"
 
 permissions:
   contents: read
 
 jobs:
   scan:
-    name: Supply-chain IOC scan
+    name: Frontend dependency and install-script scan
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          fetch-depth: 0
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
 
-      - name: Install npm dependencies
-        run: |
-          if [ -f package.json ]; then
-            npm ci --ignore-scripts 2>/dev/null || echo "No npm setup"
-          fi
+      - name: Install dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts --legacy-peer-deps
 
-      - name: Check for known IOC patterns
+      - name: Block high and critical vulnerabilities
+        run: npm audit --audit-level=high
+
+      - name: Block suspicious dependency lifecycle scripts
+        shell: bash
         run: |
-          echo "::group::IOC Scan"
-          # Check for typo-squatted package names
-          npm audit --audit-level=high 2>/dev/null || true
-          # Check for suspicious binary/malware indicators
-          find node_modules -name "postinstall.js" -o -name "preinstall.js" 2>/dev/null | while read f; do
-            if grep -q "curl\|wget\|eval\|exec\|child_process" "$f" 2>/dev/null; then
-              echo "::warning file=$f::Suspicious install script detected"
+          mapfile -d '' scripts < <(find node_modules -type f \( -name "postinstall.js" -o -name "preinstall.js" \) -print0)
+          failed=0
+          for script in "${scripts[@]}"; do
+            if grep -Eiq '(curl|wget|eval|exec|child_process)' "$script"; then
+              echo "::error file=apps/web/$script::Suspicious dependency install script detected"
+              failed=1
             fi
           done
-          echo "::endgroup::"
+          exit "$failed"

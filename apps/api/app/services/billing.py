@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException, status
 from pydantic import EmailStr, TypeAdapter
@@ -13,6 +13,7 @@ from supabase import Client
 
 from app.core.auth_metadata import build_auth_metadata_payload, verify_scoped_authorization
 from app.core.config import settings
+from app.core.crypto import decrypt_secret, encrypt_secret
 from app.core.database import get_supabase_schema
 from app.services.tenant_bootstrap import TenantBootstrapService
 
@@ -370,6 +371,13 @@ class BillingProvisioningService:
         planned_user_count: int,
         billing_interval: str = "month",
     ) -> dict[str, Any]:
+        try:
+            encrypted_password = encrypt_secret(initial_password)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Secure signup credential storage is not configured",
+            ) from exc
         plan = select_billing_plan(planned_user_count, billing_interval, self._client)
         self._assert_signup_email_available(admin_email)
         org = self._ensure_pending_organization(
@@ -395,7 +403,7 @@ class BillingProvisioningService:
                     "status": "pending_checkout",
                     "metadata": {
                         "subscription_plan_id": plan_record["id"],
-                        "initial_password": initial_password,
+                        "initial_password_encrypted": encrypted_password,
                     },
                     "updated_at": now,
                 }
@@ -415,7 +423,7 @@ class BillingProvisioningService:
             {
                 "status": "provisioning_failed",
                 "metadata": {
-                    **(intent.get("metadata") or {}),
+                    **self._protect_signup_metadata(intent.get("metadata") or {}),
                     "provisioning_error": detail,
                 },
                 "updated_at": datetime.now(UTC).isoformat(),
@@ -444,23 +452,30 @@ class BillingProvisioningService:
         metadata = session.get("metadata") or {}
         signup_intent_id = str(metadata.get("signup_intent_id") or "").strip()
         intent = self._get_signup_intent(signup_intent_id) if signup_intent_id else None
-        organization_name = (intent or {}).get("organization_name") or self._require_metadata(
-            metadata, "organization_name"
-        )
-        organization_slug = (intent or {}).get("organization_slug") or self._require_metadata(
-            metadata, "organization_slug"
-        )
-        admin_display_name = (intent or {}).get("admin_display_name") or self._require_metadata(
-            metadata, "admin_display_name"
-        )
-        admin_email = self._email(
-            (intent or {}).get("admin_email") or self._require_metadata(metadata, "admin_email")
-        )
-        planned_user_count = int(
-            (intent or {}).get("planned_user_count")
-            or self._int_metadata(metadata, "planned_user_count", default=1)
-        )
-        initial_password = str(((intent or {}).get("metadata") or {}).get("initial_password") or "")
+        # Stripe accounts can deliver events from other apps and environments.
+        # Provider metadata cannot substitute for this schema's local intent.
+        if not intent:
+            return {"provisioning_status": "signup_intent_not_matched"}
+        if not session.get("id") or session["id"] != intent.get("stripe_checkout_session_id"):
+            return {"provisioning_status": "checkout_session_not_matched"}
+        if session.get("status") != "complete" or session.get("payment_status") != "paid":
+            return {"provisioning_status": "pending_payment"}
+        organization_name = self._require_metadata(intent, "organization_name")
+        organization_slug = self._require_metadata(intent, "organization_slug")
+        admin_display_name = self._require_metadata(intent, "admin_display_name")
+        admin_email = self._email(self._require_metadata(intent, "admin_email"))
+        planned_user_count = int(intent["planned_user_count"])
+        credential_metadata = intent.get("metadata") or {}
+        initial_password = (
+            decrypt_secret(credential_metadata.get("initial_password_encrypted"))
+            if credential_metadata.get("initial_password_encrypted")
+            else str(credential_metadata.get("initial_password") or "")
+        ) or ""
+        if credential_metadata.get("initial_password_encrypted") and not initial_password:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Signup credential could not be recovered securely",
+            )
 
         org = self._ensure_organization(
             name=organization_name,
@@ -658,7 +673,9 @@ class BillingProvisioningService:
         return result.data[0]
 
     def _get_signup_intent(self, signup_intent_id: str) -> dict[str, Any] | None:
-        if not signup_intent_id:
+        try:
+            UUID(signup_intent_id)
+        except (ValueError, TypeError):
             return None
         response = (
             self._client.table("signup_intents")
@@ -955,13 +972,30 @@ class BillingProvisioningService:
             page += 1
 
     def _clear_signup_initial_password(self, intent: dict[str, Any]) -> None:
-        metadata = {**(intent.get("metadata") or {}), "initial_password": None}
+        metadata = dict(intent.get("metadata") or {})
+        metadata.pop("initial_password", None)
+        metadata.pop("initial_password_encrypted", None)
+        intent["metadata"] = metadata
         self._client.table("signup_intents").update(
             {
                 "metadata": metadata,
                 "updated_at": datetime.now(UTC).isoformat(),
             }
         ).eq("id", intent["id"]).execute()
+
+    @staticmethod
+    def _protect_signup_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
+        """Protect legacy pending credentials while preserving retry metadata."""
+        protected = dict(metadata)
+        plaintext = protected.pop("initial_password", None)
+        if plaintext and not protected.get("initial_password_encrypted"):
+            try:
+                protected["initial_password_encrypted"] = encrypt_secret(str(plaintext))
+            except ValueError:
+                # An old deployment without a key must not retain plaintext
+                # after a failure. New signups fail before any DB writes.
+                protected.pop("initial_password_encrypted", None)
+        return protected
 
     @staticmethod
     def _require_metadata(metadata: dict[str, Any], key: str) -> str:

@@ -85,24 +85,51 @@ class FinancialRepository:
         return result.data or []
 
     def list_metric_values(self, initiative_id: str) -> list[dict]:  # type: ignore[type-arg]
-        try:
-            result = (
-                self._c.table("financial_metric_values")
-                .select("*")
-                .eq("tenant_id", self._tid)
-                .eq("initiative_id", initiative_id)
-                .order("metric_key")
-                .order("year")
-                .order("quarter")
-                .order("month")
-                .execute()
+        """Project scalar monthly values into the compatibility grid's scenario columns.
+
+        Benefit-line values stay in the configurable grid: collapsing those lines here
+        would allow a compatibility write to duplicate their amounts as scalar values.
+        """
+        values = self.list_configurable_metric_values(initiative_id)
+        if not values:
+            return []
+        definitions = {row["id"]: row for row in self.list_metric_definitions()}
+        scenarios = {row["id"]: row for row in self.list_financial_scenarios()}
+        fields = {"plan_base": "value_base", "plan_high": "value_high", "actual": "value_actual"}
+        grouped: dict[tuple[str, int, int], dict] = {}  # type: ignore[type-arg]
+        for value in values:
+            if value.get("benefit_line_id"):
+                continue
+            definition = definitions.get(value["metric_definition_id"])
+            scenario = scenarios.get(value["scenario_id"])
+            if not definition or not scenario:
+                continue
+            field = fields.get(scenario["key"])
+            if not field:
+                continue
+            year, month = int(value["year"]), int(value["month"])
+            key = (str(definition["key"]), year, month)
+            row = grouped.setdefault(
+                key,
+                {
+                    "tenant_id": self._tid,
+                    "initiative_id": initiative_id,
+                    "metric_definition_id": definition["id"],
+                    "benefit_line_id": None,
+                    "source_value_ids": {},
+                    "metric_key": key[0],
+                    "year": year,
+                    "quarter": (month - 1) // 3 + 1,
+                    "month": month,
+                    "value_base": "0.0000",
+                    "value_high": "0.0000",
+                    "value_actual": None,
+                },
             )
-            return result.data or []
-        except Exception as exc:
-            text = str(exc)
-            if self._is_missing_table(exc, "financial_metric_values") or "metric_key" in text:
-                return []
-            raise
+            if value.get("id"):
+                row["source_value_ids"][scenario["key"]] = value["id"]
+            row[field] = str(Decimal(str(value["value"])).quantize(Decimal("0.0001")))
+        return [grouped[key] for key in sorted(grouped)]
 
     def list_benefit_lines(self, initiative_id: str) -> list[dict]:  # type: ignore[type-arg]
         result = (
@@ -294,28 +321,40 @@ class FinancialRepository:
         return saved
 
     def upsert_metric_values_batch(self, initiative_id: str, rows: list[dict]) -> list[dict]:  # type: ignore[type-arg]
-        saved = []
+        """Translate compatibility scenario columns into canonical scalar values."""
+        if not rows:
+            return []
+        definitions = {row["key"]: row["id"] for row in self.list_metric_definitions()}
+        scenarios = {row["key"]: row["id"] for row in self.list_financial_scenarios()}
+        fields = {"plan_base": "value_base", "plan_high": "value_high", "actual": "value_actual"}
+        payload: list[dict] = []  # type: ignore[type-arg]
         for row in rows:
-            row["tenant_id"] = self._tid
-            row["initiative_id"] = initiative_id
-            existing_rows = self._find_metric_values(initiative_id, row)
-            if existing_rows:
-                row["updated_at"] = datetime.now(UTC).isoformat()
-                result = None
-                for existing in existing_rows:
-                    result = (
-                        self._c.table("financial_metric_values")
-                        .update(row)
-                        .eq("tenant_id", self._tid)
-                        .eq("id", existing["id"])
-                        .execute()
+            metric_id = definitions.get(row["metric_key"])
+            if not metric_id:
+                raise FinancialSemanticConfigurationError(
+                    f"Financial grid requires configured metric: {row['metric_key']}."
+                )
+            month = int(row.get("month") or ((int(row.get("quarter") or 1) - 1) * 3 + 1))
+            for scenario_key, field in fields.items():
+                if row.get(field) is None:
+                    continue
+                scenario_id = scenarios.get(scenario_key)
+                if not scenario_id:
+                    raise FinancialSemanticConfigurationError(
+                        f"Financial grid requires configured scenario: {scenario_key}."
                     )
-            else:
-                row["id"] = str(uuid4())
-                result = self._c.table("financial_metric_values").insert(row).execute()
-            if result and result.data:
-                saved.append(result.data[0])
-        return saved
+                payload.append(
+                    {
+                        "metric_definition_id": metric_id,
+                        "scenario_id": scenario_id,
+                        "benefit_line_id": None,
+                        "year": row["year"],
+                        "month": month,
+                        "value": row[field],
+                        "status": "draft",
+                    }
+                )
+        return self.upsert_configurable_metric_values_batch(initiative_id, payload)
 
     def list_financial_selections(self, initiative_id: str) -> list[dict]:  # type: ignore[type-arg]
         try:
@@ -1617,24 +1656,6 @@ class FinancialRepository:
             Decimal(str(row.get("amount_plan") or "0")) == 0
             and Decimal(str(row.get("amount_actual") or "0")) == 0
         )
-
-    def _find_metric_values(self, initiative_id: str, row: dict) -> list[dict]:  # type: ignore[type-arg]
-        query = (
-            self._c.table("financial_metric_values")
-            .select("id")
-            .eq("tenant_id", self._tid)
-            .eq("initiative_id", initiative_id)
-            .eq("metric_key", row["metric_key"])
-            .eq("year", row["year"])
-        )
-        query = self._match_period(query, row)
-        try:
-            result = query.execute()
-        except Exception as exc:
-            if self._is_missing_table(exc, "financial_metric_values"):
-                return []
-            raise
-        return result.data or []
 
     def _find_configurable_metric_value(
         self,

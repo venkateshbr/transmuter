@@ -24,7 +24,48 @@ git clone https://github.com/venkateshbr/transmuter.git
 cd transmuter
 ```
 
-### Environment File
+### Isolated Local Docker Environment
+
+Use the repository's local stack for development acceptance. With Docker running,
+Python, uv, Node.js and npm installed, start Supabase, the API and Angular with:
+
+```bash
+./scripts/local/up.sh --reset
+```
+
+This resets the local database from `supabase/migrations` and seeds deterministic
+sample data. It generates ignored `infra/local/.env.local` with local Supabase
+CLI keys and `scratch/test-credentials.json` with local test credentials. The UI
+is at `http://localhost:4300`, the API at `http://localhost:8000`, and Supabase
+at `http://127.0.0.1:54321` (Studio at port 54323).
+
+Run the canonical full local acceptance check:
+
+```bash
+./scripts/local/test.sh
+```
+
+The script resets and seeds the local database, checks schema drift and live RLS,
+runs standalone HTTP acceptance against the local API, and runs backend
+lint and tests, checks and builds Angular, and runs real browser/API acceptance
+against localhost. Keep local tests on this isolated stack; do not configure them
+to use remote development or production databases.
+
+Other local commands:
+
+```bash
+./scripts/local/up.sh          # Start with existing local data and seed fixtures
+./scripts/local/up.sh --no-seed # Start without seeding
+./scripts/local/reset.sh       # Reset local data, rebuild and reseed
+./scripts/local/down.sh        # Stop API and web
+./scripts/local/down.sh --all  # Also stop Supabase, retaining data
+./scripts/local/down.sh --purge # Also remove the local Supabase database volumes
+```
+
+Reset and purge commands destroy local data. The native commands below are
+optional developer checks; full acceptance uses `scripts/local/test.sh`.
+
+### Environment File for Native or Remote Operation
 
 Create `.env` in the repository root from the example file:
 
@@ -41,8 +82,9 @@ it contains secrets.
 For the complete environment variable reference, requiredness, and pre-run
 checklist, see [docs/team/ENVIRONMENT_CONFIGURATION.md](docs/team/ENVIRONMENT_CONFIGURATION.md).
 
-### Startup & Stop Scripts
-The project provides convenience scripts in the root folder for local development:
+### Native Startup & Stop Scripts
+The project also provides convenience scripts for native development using the
+configured root `.env`:
 
 - **Start Servers**: `./start.sh`
   - Starts the FastAPI backend (Port 8000) and Angular frontend (Port 4300) in the background.
@@ -213,9 +255,9 @@ deployments should use the remote API wrappers above.
 ## 📜 Development Guidelines
 
 For detailed coding rules and standards, refer to:
-- [docs/team/SDLC_PROTOCOL.md](file:///Users/vramakrishnaiah/dev/transmuter/docs/team/SDLC_PROTOCOL.md) — Canonical Vishwa-first SDLC and real sample-data acceptance protocol.
-- [GEMINI.md](file:///Users/vramakrishnaiah/dev/transmuter/GEMINI.md) — Antigravity/Gemini specific coding rules.
-- [CLAUDE.md](file:///Users/vramakrishnaiah/dev/transmuter/CLAUDE.md) — Core project rules and agent workflows.
+- [docs/team/SDLC_PROTOCOL.md](docs/team/SDLC_PROTOCOL.md) — Canonical Vishwa-first SDLC and real sample-data acceptance protocol.
+- [GEMINI.md](GEMINI.md) — Antigravity/Gemini specific coding rules.
+- [CLAUDE.md](CLAUDE.md) — Core project rules and agent workflows.
 
 ### Non-Negotiable Rules
 

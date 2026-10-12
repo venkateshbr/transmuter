@@ -2,18 +2,27 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from supabase import Client
 
+from app.core.database import get_supabase_admin
 from app.domain.financial_semantics import project_financial_entries
 
 
 class ExecutiveControlRepository:
-    def __init__(self, client: Client, tenant_id: UUID) -> None:
+    def __init__(
+        self,
+        client: Client,
+        tenant_id: UUID,
+        *,
+        audit_writer_factory: Callable[[], Client] | None = None,
+    ) -> None:
         self._c = client
         self._tid = str(tenant_id)
+        self._audit_writer_factory = audit_writer_factory or get_supabase_admin
 
     def list_initiatives(self) -> list[dict]:
         result = (
@@ -393,7 +402,9 @@ class ExecutiveControlRepository:
 
     def create_audit_event(self, data: dict) -> None:
         payload = {**data, "id": str(uuid4()), "tenant_id": self._tid}
-        self._c.table("shared_cost_allocation_audit_events").insert(payload).execute()
+        self._audit_writer_factory().table("shared_cost_allocation_audit_events").insert(
+            payload
+        ).execute()
 
     def create_value_note(self, initiative_id: str, author_id: str, data: dict) -> dict:
         payload = {

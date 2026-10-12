@@ -14,11 +14,15 @@ load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), "../../../.env")
 
 from app.main import app
 from app.services.email_delivery import EmailDeliveryResult
+from app.testing.credentials import fixture_credentials  # noqa: E402
 
 client = TestClient(app, raise_server_exceptions=True)
 
 
-def get_token(email: str = "admin@ishirock.dev", password: str = "Transmuter2026!") -> str:
+def get_token(email: str | None = None, password: str | None = None) -> str:
+    default_email, default_password = fixture_credentials()
+    email = email or default_email
+    password = password or default_password
     resp = client.post("/auth/login", json={"email": email, "password": password})
     assert resp.status_code == 200, resp.text
     return resp.json()["access_token"]

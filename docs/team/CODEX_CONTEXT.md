@@ -1,10 +1,21 @@
 # Codex Context - Transmuter
 
-Last updated: 2026-08-10
+Last updated: 2026-10-13
 
 This file captures durable working context for future Codex sessions. It supplements
 `AGENTS.md`, `docs/team/SDLC_PROTOCOL.md`, and `team/DESIGN_SYSTEM.md`; it does not
 replace them.
+
+## Verified review state — 2026-10-13
+
+- Governing baseline #600 / PR #606; evidence `docs/team/RELEASE_BASELINE_REVIEW_2026_10_12.md`.
+- Review branch `chore/600-release-baseline-review` preserves original work and integrates #563/#564. Final release is not tagged yet.
+- Fresh isolated `scripts/local/test.sh` passed: 84-table drift audit, 747 Python checks,18 real HTTP checks, TypeScript/build, broad workflows,nine roles and three native headed Chrome guide journeys25.5s.
+- Financial, frontend, dependency, RLS and schema-copy findings are fixed locally. Latest isolated clone restored84 tables with zero effective table-ACL differences and no source-schema function paths. Billing foreign-checkout isolation and encrypted temporary password storage are included in #609.
+- Development still requires exact-commit immutable Hostinger rollout and acceptance. Existing image names `hostinger-dev-74bc297` / `hostinger-dev-f2ce537` are historical source-name evidence only. Helpers under `infra/hostinger/*candidate-via-api.py` support API-only immutable build/provenance; never accept a Manager success alone.
+- Production `transmuter-hostinger` is stopped/public404. Do not restart/promote without reviewed readiness and explicit founder instruction. #604 tracks reconciliation.
+- Stripe test account also has an enabled Regivio webhook; checkout events are paused pending shared-sandbox confirmation/dedicated sandbox. Native opt-in billing suite is separate and unrun. Microsoft connected-provider acceptance remains externally pending.
+- Credentials/runtime env/test artifacts/graph output remain ignored. Local tests use only generated local Supabase keys, never remote dev/prod.
 
 ## Current Launch State
 

@@ -10,7 +10,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 # ── Enums ─────────────────────────────────────────────────────────────────────
 
@@ -737,6 +737,61 @@ class PortfolioFinancialPeriod(BaseModel):
     total_costs_actual: str = "0"
     net_value_plan: str = "0"
     net_value_actual: str = "0"
+
+    @computed_field
+    @property
+    def benefits_variance(self) -> str:
+        return str(Decimal(self.benefits_actual) - Decimal(self.benefits_plan))
+
+    @computed_field
+    @property
+    def benefits_variance_status(self) -> Literal["positive", "negative", "zero"]:
+        value = Decimal(self.benefits_variance)
+        return "positive" if value > 0 else "negative" if value < 0 else "zero"
+
+    @computed_field
+    @property
+    def recurring_costs_variance(self) -> str:
+        return str(Decimal(self.recurring_costs_actual) - Decimal(self.recurring_costs_plan))
+
+    @computed_field
+    @property
+    def recurring_costs_variance_status(self) -> Literal["positive", "negative", "zero"]:
+        value = Decimal(self.recurring_costs_variance)
+        return "positive" if value > 0 else "negative" if value < 0 else "zero"
+
+    @computed_field
+    @property
+    def one_off_costs_variance(self) -> str:
+        return str(Decimal(self.one_off_costs_actual) - Decimal(self.one_off_costs_plan))
+
+    @computed_field
+    @property
+    def one_off_costs_variance_status(self) -> Literal["positive", "negative", "zero"]:
+        value = Decimal(self.one_off_costs_variance)
+        return "positive" if value > 0 else "negative" if value < 0 else "zero"
+
+    @computed_field
+    @property
+    def total_costs_variance(self) -> str:
+        return str(Decimal(self.total_costs_actual) - Decimal(self.total_costs_plan))
+
+    @computed_field
+    @property
+    def total_costs_variance_status(self) -> Literal["positive", "negative", "zero"]:
+        value = Decimal(self.total_costs_variance)
+        return "positive" if value > 0 else "negative" if value < 0 else "zero"
+
+    @computed_field
+    @property
+    def net_value_variance(self) -> str:
+        return str(Decimal(self.net_value_actual) - Decimal(self.net_value_plan))
+
+    @computed_field
+    @property
+    def net_value_variance_status(self) -> Literal["positive", "negative", "zero"]:
+        value = Decimal(self.net_value_variance)
+        return "positive" if value > 0 else "negative" if value < 0 else "zero"
 
 
 class PortfolioValueRampPeriod(PortfolioFinancialPeriod):

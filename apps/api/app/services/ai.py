@@ -14,6 +14,7 @@ from supabase import Client
 
 from app.core.auth import CurrentUser
 from app.core.observability import record_agent_run, start_agent_timer
+from app.core.pii import mask_pii, tenant_display_names
 from app.core.rbac import (
     CAP_MANAGE_EXECUTION_EVIDENCE,
     CAP_MANAGE_FINANCIALS,
@@ -126,11 +127,10 @@ class CopilotToolRegistry:
 
     def user_display_names(self) -> list[str]:
         """Return tenant user names solely for redacting external-agent prompts."""
-        return [
-            str(row["display_name"])
-            for row in self._query("users", "display_name")
-            if row.get("display_name")
-        ]
+        names = tenant_display_names(self.client, self.tenant_id)
+        if names is None:
+            raise HTTPException(status_code=503, detail="AI privacy context unavailable")
+        return names
 
     def build_snapshot(self) -> CopilotSnapshot:
         initiatives = self._query(
@@ -453,13 +453,7 @@ class AIService:
 
     def mask_external_prompt(self, query: str) -> str:
         """Remove known tenant display names before an external agent sees a prompt."""
-        masked = query
-        names = sorted(self.registry.user_display_names(), key=len, reverse=True)
-        for index, name in enumerate(names, start=1):
-            if len(name.strip()) < 2:
-                continue
-            masked = re.sub(re.escape(name), f"[User {index}]", masked, flags=re.IGNORECASE)
-        return masked
+        return mask_pii(query, self.registry.user_display_names())
 
     async def chat(
         self,

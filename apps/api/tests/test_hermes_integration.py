@@ -44,6 +44,12 @@ class FakeQuery:
         self.filters.append((key, value))
         return self
 
+    def order(self, *_args: object, **_kwargs: object) -> FakeQuery:
+        return self
+
+    def range(self, *_args: object, **_kwargs: object) -> FakeQuery:
+        return self
+
     def limit(self, *_args: object) -> FakeQuery:
         return self
 
@@ -299,3 +305,27 @@ async def test_runtime_keeps_writes_on_basic_and_falls_back_safely(
     with pytest.raises(HTTPException) as exc_info:
         await TransmuterAIRuntime(FakeBasicService(), failing_hermes).chat("Portfolio status")
     assert exc_info.value.status_code == 503
+
+
+def test_private_broker_masks_contacts_embedded_in_business_names() -> None:
+    fake = FakeSupabase()
+    fake.tables["initiatives"][0]["name"] = (
+        "Avery Stone rollout; synthetic.person@example.invalid; +65 8123 4567."
+    )
+    app.dependency_overrides[get_supabase_admin] = lambda: fake
+    response = TestClient(app).post(
+        "/ai-tools/execute",
+        headers={"Authorization": f"Bearer {TEST_TOKEN}"},
+        json={
+            "context_ref": create_hermes_context_ref(
+                tenant_id=TENANT_ID, user_id=USER_ID, thread_id="synthetic-privacy-test"
+            ),
+            "tool_name": "transmuter.portfolio.initiatives",
+            "arguments": {},
+        },
+    )
+    assert response.status_code == 200
+    for raw in ("Avery Stone", "synthetic.person@example.invalid", "+65 8123 4567"):
+        assert raw not in response.text
+    assert "rollout" in response.text
+    assert response.json()["result"]["count"] == 1

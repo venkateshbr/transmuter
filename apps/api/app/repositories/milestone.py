@@ -15,6 +15,10 @@ class MilestoneRepository:
 
     # ── Milestones ───────────────────────────────────────────────────
 
+    def recalculate_pressure(self, milestone_id: str) -> None:
+        """Invoke the tenant-scoped, database-derived pressure operation."""
+        self._c.rpc("recalculate_milestone_pressure", {"target": milestone_id}).execute()
+
     def list(
         self,
         initiative_id: str,

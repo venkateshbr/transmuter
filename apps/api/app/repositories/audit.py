@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
@@ -9,13 +10,24 @@ from uuid import UUID
 
 from supabase import Client
 
+from app.core.database import get_supabase_admin
+
 PII_KEYS = {"email", "phone", "display_name", "admin_email", "organizer_email"}
 
 
 class AuditRepository:
-    def __init__(self, client: Client, tenant_id: UUID) -> None:
+    def __init__(
+        self,
+        client: Client,
+        tenant_id: UUID,
+        *,
+        writer_factory: Callable[[], Client] | None = None,
+    ) -> None:
         self._c = client
         self._tid = str(tenant_id)
+        # Only server-controlled service calls write audit events. Reads retain
+        # the caller's scoped client; a browser JWT cannot forge system records.
+        self._writer_factory = writer_factory or get_supabase_admin
 
     def list_logs(self, limit: int = 100) -> list[dict[str, Any]]:
         result = (
@@ -65,7 +77,7 @@ class AuditRepository:
             "after_data": self._mask_pii(after_data) if after_data is not None else None,
             "ip_address": ip_address,
         }
-        result = self._c.table("audit_log").insert(data).execute()
+        result = self._writer_factory().table("audit_log").insert(data).execute()
         return result.data[0] if result.data else {}
 
     @classmethod

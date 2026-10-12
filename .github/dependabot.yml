@@ -11,7 +11,8 @@ updates:
         update-types: ["minor", "patch"]
       dev-deps:
         dependency-type: "development"
-    open-pull-requests-limit: 10
+        update-types: ["minor", "patch"]
+    open-pull-requests-limit: 5
 
   - package-ecosystem: "npm"
     directory: "/apps/web"
@@ -25,11 +26,23 @@ updates:
       production-deps:
         dependency-type: "production"
         exclude-patterns: ["@angular/*", "@angular-devkit/*"]
+        update-types: ["minor", "patch"]
       dev-deps:
         dependency-type: "development"
-    open-pull-requests-limit: 10
+        exclude-patterns: ["@angular/*", "@angular-devkit/*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "@angular/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@angular-devkit/*"
+        update-types: ["version-update:semver-major"]
+    open-pull-requests-limit: 5
 
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
+    groups:
+      actions:
+        patterns: ["*"]
+    open-pull-requests-limit: 3
