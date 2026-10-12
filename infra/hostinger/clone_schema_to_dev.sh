@@ -124,6 +124,18 @@ run_psql_file() {
   fi
 }
 
+# Fail before changing the target if the connection cannot preserve source ACLs.
+unrestorable_defaults="$(run_psql -v ON_ERROR_STOP=1 -Atc "
+SELECT count(*) FROM pg_default_acl d
+JOIN pg_namespace n ON n.oid = d.defaclnamespace
+WHERE n.nspname = '${SOURCE_SCHEMA}'
+AND NOT (pg_has_role(current_user, d.defaclrole, 'MEMBER')
+  OR (SELECT rolsuper FROM pg_roles WHERE rolname = current_user));")"
+if [[ "${unrestorable_defaults}" != "0" ]]; then
+  echo "Connection cannot preserve source default ACLs; use an authorized schema-owner/admin connection. Target has not been changed." >&2
+  exit 1
+fi
+
 TMP_DIR="$(mktemp -d)"
 cleanup() {
   rm -rf "${TMP_DIR}"
@@ -148,19 +160,21 @@ END
 CREATE SCHEMA IF NOT EXISTS "${TARGET_SCHEMA}";
 SQL
 
+# Preserve source table, sequence, function and default ACLs in pg_dump.
+# Broad re-grants here would reopen protected assignment tables and RPCs.
 cat > "${GRANTS_SQL}" <<SQL
-GRANT USAGE ON SCHEMA "${TARGET_SCHEMA}" TO anon, authenticated, service_role;
-GRANT ALL ON ALL TABLES IN SCHEMA "${TARGET_SCHEMA}" TO service_role;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "${TARGET_SCHEMA}" TO authenticated;
-GRANT SELECT ON ALL TABLES IN SCHEMA "${TARGET_SCHEMA}" TO anon;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA "${TARGET_SCHEMA}" TO authenticated, service_role;
-GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA "${TARGET_SCHEMA}" TO anon, authenticated, service_role;
-
-ALTER DEFAULT PRIVILEGES IN SCHEMA "${TARGET_SCHEMA}" GRANT ALL ON TABLES TO service_role;
-ALTER DEFAULT PRIVILEGES IN SCHEMA "${TARGET_SCHEMA}" GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO authenticated;
-ALTER DEFAULT PRIVILEGES IN SCHEMA "${TARGET_SCHEMA}" GRANT SELECT ON TABLES TO anon;
-ALTER DEFAULT PRIVILEGES IN SCHEMA "${TARGET_SCHEMA}" GRANT USAGE, SELECT ON SEQUENCES TO authenticated, service_role;
-ALTER DEFAULT PRIVILEGES IN SCHEMA "${TARGET_SCHEMA}" GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;
+-- Source ACLs are preserved; ordinary roles never receive RLS-bypassing privileges.
+REVOKE TRUNCATE, REFERENCES, TRIGGER ON ALL TABLES IN SCHEMA "${TARGET_SCHEMA}" FROM PUBLIC, anon, authenticated;
+DO \$private_rpc\$
+DECLARE fn RECORD;
+BEGIN
+ FOR fn IN SELECT p.oid::regprocedure AS signature FROM pg_proc p
+ JOIN pg_namespace n ON n.oid=p.pronamespace
+ WHERE n.nspname='${TARGET_SCHEMA}'
+ AND p.proname IN ('calculate_milestone_pressure_internal','refresh_deleted_dependency_pressure') LOOP
+   EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated, service_role', fn.signature);
+ END LOOP;
+END \$private_rpc\$;
 SQL
 
 cat > "${COUNT_SQL}" <<SQL
@@ -171,32 +185,50 @@ WHERE table_schema = '${TARGET_SCHEMA}'
 ORDER BY table_name;
 SQL
 
-echo "Preparing target schema '${TARGET_SCHEMA}'."
-run_psql_file "${PREPARE_SQL}"
-
 echo "Dumping schema and data from '${SOURCE_SCHEMA}'."
 run_pg_dump \
   --schema="${SOURCE_SCHEMA}" \
   --no-owner \
-  --no-privileges \
   --no-comments \
   --quote-all-identifiers \
   > "${RAW_DUMP}"
 
 echo "Rewriting dump from '${SOURCE_SCHEMA}' to '${TARGET_SCHEMA}'."
-sed -E \
-  -e "/^CREATE SCHEMA \"${SOURCE_SCHEMA}\";/d" \
-  -e "/^DROP SCHEMA \"${SOURCE_SCHEMA}\";/d" \
-  -e "s/\"${SOURCE_SCHEMA}\"\\./\"${TARGET_SCHEMA}\"./g" \
-  -e "s/SCHEMA \"${SOURCE_SCHEMA}\"/SCHEMA \"${TARGET_SCHEMA}\"/g" \
-  -e "s/Schema: ${SOURCE_SCHEMA}/Schema: ${TARGET_SCHEMA}/g" \
-  -e "s/SET search_path = \"${SOURCE_SCHEMA}\", pg_catalog;/SET search_path = \"${TARGET_SCHEMA}\", public, auth, extensions, pg_catalog;/g" \
-  "${RAW_DUMP}" > "${REWRITTEN_DUMP}"
+python3 - "${RAW_DUMP}" "${REWRITTEN_DUMP}" "${SOURCE_SCHEMA}" "${TARGET_SCHEMA}" <<'PY_REBIND'
+import re
+import sys
+from pathlib import Path
+
+raw, rewritten, source, target = sys.argv[1:]
+text = Path(raw).read_text()
+text = re.sub(r'^CREATE SCHEMA "' + re.escape(source) + r'";\n', '', text, flags=re.MULTILINE)
+text = re.sub(r'^DROP SCHEMA "' + re.escape(source) + r'";\n', '', text, flags=re.MULTILINE)
+text = text.replace(f'"{source}".', f'"{target}".')
+text = text.replace(f'SCHEMA "{source}"', f'SCHEMA "{target}"')
+text = text.replace(f'transmuter_authorization_{source}', f'transmuter_authorization_{target}')
+# pg_dump quotes search_path with --quote-all-identifiers, including paths
+# whose first entry is pg_catalog. Rewrite each schema token in those lines.
+pattern = r'(?im)^.*SET\s+"?search_path"?\s+(?:TO|=)\s+[^\n]*'
+def rebind_path(match):
+    line = match.group(0)
+    return re.sub(r"(?<![\w])(['\"]?)" + re.escape(source) + r"\1(?![\w])",
+                  lambda token: token.group(1) + target + token.group(1), line)
+text = re.sub(pattern, rebind_path, text)
+if re.search(pattern, text) and any(
+    re.search(r"['\"]" + re.escape(source) + r"['\"]", line)
+    for line in text.splitlines() if re.search(r'SET\s+"?search_path"?', line, re.I)
+):
+    raise SystemExit('Unrebound source search_path; import refused')
+Path(rewritten).write_text(text)
+PY_REBIND
+
+echo "Preparing target schema '${TARGET_SCHEMA}'."
+run_psql_file "${PREPARE_SQL}"
 
 echo "Importing cloned schema and data into '${TARGET_SCHEMA}'."
 run_psql_file "${REWRITTEN_DUMP}"
 
-echo "Applying Supabase API grants for '${TARGET_SCHEMA}'."
+echo "Preserving source Supabase API grants for '${TARGET_SCHEMA}'."
 run_psql_file "${GRANTS_SQL}"
 
 echo "Imported table count:"

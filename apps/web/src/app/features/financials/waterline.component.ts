@@ -194,6 +194,7 @@ import {
     </div>
   `,
   styles: [`
+    @reference "tailwindcss";
     :host { display: block; min-height: 100vh; }
     .badge-muted {
       @apply inline-flex items-center border border-[var(--t-border)] bg-[var(--t-surface-raised)] px-2.5 py-1 text-[10px] font-black uppercase tracking-widest text-[var(--t-text-secondary)];

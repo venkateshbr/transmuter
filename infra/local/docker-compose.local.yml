@@ -20,6 +20,7 @@ services:
       AI_ENABLED: "false"
       DEBUG: "true"
       AUTH_LOGIN_RATE_LIMIT: "1000"
+      PLATFORM_ADMIN_EMAILS: platform-admin@ishirock.dev
       APP_PUBLIC_URL: http://localhost:4300
     ports:
       - "127.0.0.1:8000:8001"

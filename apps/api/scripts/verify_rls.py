@@ -92,7 +92,10 @@ def fetch_table_statuses(conn: psycopg.Connection, schema: str | None = None) ->
                     where a.attrelid = c.oid
                       and a.attname = 'tenant_id'
                       and not a.attisdropped
-                ) as has_tenant_id
+                ) as has_tenant_id,
+                has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE')
+                  or has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE')
+                  as ordinary_role_access
             from pg_class c
             join pg_namespace n on n.oid = c.relnamespace
             where n.nspname = %s
@@ -108,6 +111,7 @@ def fetch_table_statuses(conn: psycopg.Connection, schema: str | None = None) ->
             select
                 tablename as table_name,
                 policyname,
+                roles,
                 coalesce(qual, '') as using_expression,
                 coalesce(with_check, '') as check_expression
             from pg_policies
@@ -161,7 +165,11 @@ def fetch_table_statuses(conn: psycopg.Connection, schema: str | None = None) ->
             if len(policies) == 0:
                 severity = "blocker"
                 notes.append("No RLS policies are defined.")
-            elif tenant_policy_count == 0:
+            elif tenant_policy_count == 0 and not (
+                table == "integration_oauth_states"
+                and not row["ordinary_role_access"]
+                and all(set(policy["roles"]) == {"service_role"} for policy in policies)
+            ):
                 severity = "blocker"
                 notes.append("Policies do not appear to contain tenant/JWT scoping.")
         else:

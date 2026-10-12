@@ -132,7 +132,12 @@ export class LoginComponent {
         this.router.navigate([this.auth.getRole() === 'platform_admin' ? '/platform' : '/dashboard']);
       },
       error: (err) => {
-        this.error.set(err.error?.detail || 'Authentication failed');
+        const detail: unknown = err.error?.detail;
+        this.error.set(typeof detail === 'string' && detail.trim()
+          ? detail
+          : Array.isArray(detail)
+            ? 'Check your email address and password and try again.'
+            : 'Authentication failed. Please try again.');
         this.loading.set(false);
         queueMicrotask(() => this.emailInput?.nativeElement.focus());
       }

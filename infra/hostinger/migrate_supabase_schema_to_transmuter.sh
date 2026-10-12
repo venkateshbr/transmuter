@@ -84,6 +84,17 @@ run_psql_target() {
   fi
 }
 
+run_psql_source() {
+  if [[ "${USE_DOCKER_TOOLS}" == "1" ]]; then
+    docker run --rm --network "${POSTGRES_DOCKER_NETWORK}" \
+      -e SOURCE_DATABASE_URL="${SOURCE_DATABASE_URL}" \
+      "${POSTGRES_DOCKER_IMAGE}" \
+      sh -c 'psql "$SOURCE_DATABASE_URL" "$@"' sh "$@"
+  else
+    psql "${SOURCE_DATABASE_URL}" "$@"
+  fi
+}
+
 run_pg_dump_source() {
   if [[ "${USE_DOCKER_TOOLS}" == "1" ]]; then
     docker run --rm --network "${POSTGRES_DOCKER_NETWORK}" \
@@ -119,6 +130,30 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Verify target can restore source default ACL owners before any target changes.
+SOURCE_DEFAULT_OWNERS="${TMP_DIR}/source_default_owners.json"
+ACL_PREFLIGHT_SQL="${TMP_DIR}/acl_preflight.sql"
+run_psql_source -v ON_ERROR_STOP=1 -Atc "
+SELECT coalesce(json_agg(DISTINCT r.rolname), '[]'::json)
+FROM pg_default_acl d JOIN pg_namespace n ON n.oid=d.defaclnamespace
+JOIN pg_roles r ON r.oid=d.defaclrole WHERE n.nspname='${SOURCE_SCHEMA}';" > "${SOURCE_DEFAULT_OWNERS}"
+python3 - "${SOURCE_DEFAULT_OWNERS}" "${ACL_PREFLIGHT_SQL}" <<'PY_PREFLIGHT'
+import json
+import sys
+from pathlib import Path
+owners = json.loads(Path(sys.argv[1]).read_text())
+quote = lambda value: "'" + value.replace("'", "''") + "'"
+checks = " AND ".join(
+    "EXISTS (SELECT 1 FROM pg_roles WHERE rolname=" + quote(owner) + ") AND "
+    "(pg_has_role(current_user," + quote(owner) + ",'MEMBER') OR "
+    "(SELECT rolsuper FROM pg_roles WHERE rolname=current_user))"
+    for owner in owners
+) or "TRUE"
+Path(sys.argv[2]).write_text("DO $preflight$ BEGIN IF NOT (" + checks +
+    ") THEN RAISE EXCEPTION 'Target connection cannot preserve source default ACLs'; END IF; END $preflight$;")
+PY_PREFLIGHT
+run_psql_file_target "${ACL_PREFLIGHT_SQL}"
+
 RAW_DUMP="${TMP_DIR}/source_schema.sql"
 REWRITTEN_DUMP="${TMP_DIR}/target_schema.sql"
 PREPARE_SQL="${TMP_DIR}/prepare_target_schema.sql"
@@ -137,47 +172,65 @@ CREATE SCHEMA IF NOT EXISTS "${TARGET_SCHEMA}";
 SQL
 
 cat > "${GRANTS_SQL}" <<SQL
-GRANT USAGE ON SCHEMA "${TARGET_SCHEMA}" TO anon, authenticated, service_role;
-GRANT ALL ON ALL TABLES IN SCHEMA "${TARGET_SCHEMA}" TO service_role;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA "${TARGET_SCHEMA}" TO authenticated;
-GRANT SELECT ON ALL TABLES IN SCHEMA "${TARGET_SCHEMA}" TO anon;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA "${TARGET_SCHEMA}" TO authenticated, service_role;
-GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA "${TARGET_SCHEMA}" TO anon, authenticated, service_role;
-
-ALTER DEFAULT PRIVILEGES IN SCHEMA "${TARGET_SCHEMA}" GRANT ALL ON TABLES TO service_role;
-ALTER DEFAULT PRIVILEGES IN SCHEMA "${TARGET_SCHEMA}" GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO authenticated;
-ALTER DEFAULT PRIVILEGES IN SCHEMA "${TARGET_SCHEMA}" GRANT SELECT ON TABLES TO anon;
-ALTER DEFAULT PRIVILEGES IN SCHEMA "${TARGET_SCHEMA}" GRANT USAGE, SELECT ON SEQUENCES TO authenticated, service_role;
-ALTER DEFAULT PRIVILEGES IN SCHEMA "${TARGET_SCHEMA}" GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;
+-- Source ACLs are preserved; ordinary roles never receive RLS-bypassing privileges.
+REVOKE TRUNCATE, REFERENCES, TRIGGER ON ALL TABLES IN SCHEMA "${TARGET_SCHEMA}" FROM PUBLIC, anon, authenticated;
+DO \$private_rpc\$
+DECLARE fn RECORD;
+BEGIN
+ FOR fn IN SELECT p.oid::regprocedure AS signature FROM pg_proc p
+ JOIN pg_namespace n ON n.oid=p.pronamespace
+ WHERE n.nspname='${TARGET_SCHEMA}'
+ AND p.proname IN ('calculate_milestone_pressure_internal','refresh_deleted_dependency_pressure') LOOP
+   EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon, authenticated, service_role', fn.signature);
+ END LOOP;
+END \$private_rpc\$;
 SQL
-
-echo "Preparing target schema '${TARGET_SCHEMA}'."
-run_psql_file_target "${PREPARE_SQL}"
 
 echo "Dumping schema '${SOURCE_SCHEMA}' from Supabase Cloud."
 run_pg_dump_source \
   --schema-only \
   --schema="${SOURCE_SCHEMA}" \
   --no-owner \
-  --no-privileges \
   --no-comments \
   --quote-all-identifiers \
   > "${RAW_DUMP}"
 
 echo "Rewriting schema-qualified SQL from '${SOURCE_SCHEMA}' to '${TARGET_SCHEMA}'."
-sed -E \
-  -e "/^CREATE SCHEMA \"${SOURCE_SCHEMA}\";/d" \
-  -e "/^DROP SCHEMA \"${SOURCE_SCHEMA}\";/d" \
-  -e "s/\"${SOURCE_SCHEMA}\"\\./\"${TARGET_SCHEMA}\"./g" \
-  -e "s/SCHEMA \"${SOURCE_SCHEMA}\"/SCHEMA \"${TARGET_SCHEMA}\"/g" \
-  -e "s/Schema: ${SOURCE_SCHEMA}/Schema: ${TARGET_SCHEMA}/g" \
-  -e "s/SET search_path = \"${SOURCE_SCHEMA}\", pg_catalog;/SET search_path = \"${TARGET_SCHEMA}\", public, auth, extensions, pg_catalog;/g" \
-  "${RAW_DUMP}" > "${REWRITTEN_DUMP}"
+python3 - "${RAW_DUMP}" "${REWRITTEN_DUMP}" "${SOURCE_SCHEMA}" "${TARGET_SCHEMA}" <<'PY_REBIND'
+import re
+import sys
+from pathlib import Path
+
+raw, rewritten, source, target = sys.argv[1:]
+text = Path(raw).read_text()
+text = re.sub(r'^CREATE SCHEMA "' + re.escape(source) + r'";\n', '', text, flags=re.MULTILINE)
+text = re.sub(r'^DROP SCHEMA "' + re.escape(source) + r'";\n', '', text, flags=re.MULTILINE)
+text = text.replace(f'"{source}".', f'"{target}".')
+text = text.replace(f'SCHEMA "{source}"', f'SCHEMA "{target}"')
+text = text.replace(f'transmuter_authorization_{source}', f'transmuter_authorization_{target}')
+# pg_dump quotes search_path with --quote-all-identifiers, including paths
+# whose first entry is pg_catalog. Rewrite each schema token in those lines.
+pattern = r'(?im)^.*SET\s+"?search_path"?\s+(?:TO|=)\s+[^\n]*'
+def rebind_path(match):
+    line = match.group(0)
+    return re.sub(r"(?<![\w])(['\"]?)" + re.escape(source) + r"\1(?![\w])",
+                  lambda token: token.group(1) + target + token.group(1), line)
+text = re.sub(pattern, rebind_path, text)
+if re.search(pattern, text) and any(
+    re.search(r"['\"]" + re.escape(source) + r"['\"]", line)
+    for line in text.splitlines() if re.search(r'SET\s+"?search_path"?', line, re.I)
+):
+    raise SystemExit('Unrebound source search_path; import refused')
+Path(rewritten).write_text(text)
+PY_REBIND
+
+echo "Preparing target schema '${TARGET_SCHEMA}'."
+run_psql_file_target "${PREPARE_SQL}"
 
 echo "Importing schema into '${TARGET_SCHEMA}'."
 run_psql_file_target "${REWRITTEN_DUMP}"
 
-echo "Applying Supabase API grants for '${TARGET_SCHEMA}'."
+echo "Preserving source Supabase API grants for '${TARGET_SCHEMA}'."
 run_psql_file_target "${GRANTS_SQL}"
 
 echo "Verifying imported objects."

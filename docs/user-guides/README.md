@@ -43,3 +43,7 @@ or workflow available in the current Admin UI.
 Older ACME, Ishirock, financial walkthrough, remediation, and validation documents remain in the repository as historical/reference material. They are no longer published in the in-product guide catalog and must not be treated as the current operating instructions when they conflict with these four guides.
 
 Scope clarification (2026-08-24): the ACME guides serve a second, still-active purpose as the **internal validation and demo specification** for the canonical dev demo tenant — `acme-guide-full.spec.mjs` and the acceptance runbooks assert against their documented values. For product operating instructions the four published guides win; for the ACME fixture's expected state and demo flow, the ACME guides (and `acme-full-platform-demo-runbook.md`) are authoritative.
+
+The [local release browser validation](local-release-guide-browser-validation.md),
+linked to issues #600/#607, maps these four guides to native headed Chrome
+journeys, real API gates, evidence paths and explicit provider limitations.

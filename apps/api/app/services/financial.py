@@ -6,9 +6,7 @@ All financial calculations use Decimal arithmetic. Never float.
 from __future__ import annotations
 
 # ruff: noqa: F401
-import ast
 import csv
-import operator
 from calendar import monthrange
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -136,6 +134,12 @@ from app.domain.financials import (
 )
 from app.domain.fiscal_calendar import FiscalCalendar, FiscalPeriod
 from app.repositories.financial import FinancialRepository
+from app.services.financial_formula import (
+    FinancialFormulaService,
+    FormulaDivideByZeroError,
+    FormulaMissingInputError,
+    FormulaValidationError,
+)
 from app.services.financial_workbook import (
     build_board_pack_workbook,
     build_financial_workbook,
@@ -196,26 +200,7 @@ _ENTRY_FIELDS = [
 ]
 
 
-_FORMULA_OPERATORS = {
-    ast.Add: operator.add,
-    ast.Sub: operator.sub,
-    ast.Mult: operator.mul,
-}
-
-
-class FormulaValidationError(ValueError):
-    pass
-
-
-class FormulaDivideByZeroError(ZeroDivisionError):
-    pass
-
-
-class FormulaMissingInputError(FormulaValidationError):
-    pass
-
-
-class FinancialService:
+class FinancialService(FinancialFormulaService):
     def __init__(self, client: Client, tenant_id: UUID) -> None:
         self._repo = FinancialRepository(client, tenant_id)
         self._tenant_id = tenant_id
@@ -1521,6 +1506,10 @@ class FinancialService:
     def update_configuration(
         self, data: FinancialConfigurationUpdate
     ) -> FinancialConfigurationResponse:
+        engine = self.get_engine_configuration()
+        if engine.definitions or engine.cost_categories:
+            self._update_canonical_configuration(data, engine)
+            return self.get_configuration()
         saved_groups: dict[str, str] = {}
         active_group_keys = {group.key for group in data.groups if group.is_active}
         active_item_keys = {item.key for item in data.items if item.is_active}
@@ -1567,6 +1556,145 @@ class FinancialService:
         self._repo.deactivate_config_groups_except(active_group_keys)
         self._repo.deactivate_config_items_except(active_item_keys)
         return self.get_configuration()
+
+    def _update_canonical_configuration(
+        self,
+        data: FinancialConfigurationUpdate,
+        engine: FinancialEngineConfigurationResponse,
+    ) -> None:
+        """Write compatibility catalogue edits to the same source used by GET.
+
+        Canonical-only attributes and metric semantics remain intact. Missing items
+        are deactivated; deleting metrics remains subject to the impact API.
+        """
+        group_keys = {group.key for group in data.groups}
+        categories = {category.key: category for category in engine.cost_categories}
+        definitions = {definition.key: definition for definition in engine.definitions}
+        current = self._engine_configuration_as_legacy_response(engine)
+        current_groups = {group.key: group for group in current.groups}
+        if len(group_keys) != len(data.groups) or group_keys != set(current_groups):
+            raise HTTPException(
+                status_code=400,
+                detail="Compatibility group creation or removal is unsupported; use the financial engine catalogue",
+            )
+        for group in data.groups:
+            if group != current_groups[group.key]:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Compatibility group metadata edits are unsupported; groups are derived from the financial engine catalogue",
+                )
+        current_items = {(item.item_type, item.key): item for item in current.items}
+        requested_keys: set[tuple[str, str]] = set()
+        requested_metrics = {item.key: item for item in data.items if item.item_type == "metric"}
+        proposed_definitions = []
+        for definition in engine.definitions:
+            candidate = definition.model_dump(mode="json")
+            requested = requested_metrics.get(definition.key)
+            if requested:
+                candidate.update(
+                    label=requested.label,
+                    group_key=requested.group_key,
+                    display_order=requested.display_order,
+                    is_active=requested.is_active,
+                    rollup_type=requested.rollup_type,
+                )
+            else:
+                candidate["is_active"] = False
+            proposed_definitions.append(candidate)
+        # Reject the entire request before the first write, including invalid late
+        # items. Database/network failures still require transactional repository
+        # support; validation failures must never partially change the catalogue.
+        for item in data.items:
+            key = (item.item_type, item.key)
+            if key in requested_keys:
+                raise HTTPException(
+                    status_code=400, detail="Duplicate financial configuration item"
+                )
+            requested_keys.add(key)
+            if item.group_id or not item.group_key or item.group_key not in group_keys:
+                raise HTTPException(
+                    status_code=400, detail="Financial configuration group not found"
+                )
+            existing_item = current_items.get(key)
+            if item.id and (not existing_item or item.id != existing_item.id):
+                raise HTTPException(
+                    status_code=400, detail="Financial configuration item not found"
+                )
+            if item.is_system != (existing_item.is_system if existing_item else False):
+                raise HTTPException(
+                    status_code=400, detail="System item classification cannot be changed"
+                )
+            if item.item_type == "metric":
+                definition = definitions.get(item.key)
+                if not definition:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Create new metrics through the financial engine catalogue",
+                    )
+                if item.rollup_type is None and definition.rollup_type is not None:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Clearing metric rollup type is unsupported; use the financial engine catalogue",
+                    )
+                if item.system_metric_key != definition.key:
+                    raise HTTPException(
+                        status_code=400, detail="Metric key mapping cannot be changed"
+                    )
+            elif item.system_metric_key is not None:
+                raise HTTPException(
+                    status_code=400, detail="Cost categories cannot map a metric key"
+                )
+        for candidate in proposed_definitions:
+            if candidate["is_active"]:
+                self._validate_metric_definition_payload(
+                    candidate, proposed_definitions, str(candidate["id"])
+                )
+        seen_categories: set[str] = set()
+        seen_metrics: set[str] = set()
+        for item in data.items:
+            if item.group_key and item.group_key not in group_keys:
+                raise HTTPException(
+                    status_code=400, detail="Financial configuration group not found"
+                )
+            if item.item_type == "cost_category":
+                category = categories.get(item.key)
+                payload = {
+                    "key": item.key,
+                    "label": item.label,
+                    "group_key": item.group_key,
+                    "rollup_type": item.rollup_type,
+                    "display_order": item.display_order,
+                    "is_active": item.is_active,
+                }
+                if category and category.id:
+                    self._repo.update_cost_category(category.id, payload)
+                else:
+                    self._repo.create_cost_category({**payload, "is_system": False})
+                seen_categories.add(item.key)
+            else:
+                definition = definitions.get(item.key)
+                if not definition:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Create new metrics through the financial engine catalogue",
+                    )
+                self._repo.update_metric_definition(
+                    definition.id,
+                    FinancialMetricDefinitionUpdate(
+                        label=item.label,
+                        group_key=item.group_key,
+                        display_order=item.display_order,
+                        is_active=item.is_active,
+                        rollup_type=item.rollup_type,
+                    ).model_dump(mode="json", exclude_none=True),
+                )
+                seen_metrics.add(item.key)
+        for category in engine.cost_categories:
+            if category.id and category.key not in seen_categories and category.is_active:
+                self._repo.update_cost_category(category.id, {"is_active": False})
+        for definition in engine.definitions:
+            if definition.key not in seen_metrics and definition.is_active:
+                self._repo.update_metric_definition(definition.id, {"is_active": False})
 
     def delete_cost_category(self, data: FinancialCategoryDeleteRequest) -> dict[str, object]:
         if data.category_key == data.replacement_key:
@@ -4502,84 +4630,6 @@ class FinancialService:
         return [*stored_values, *computed]
 
     @staticmethod
-    def _formula_identifiers(formula: str) -> set[str]:
-        try:
-            tree = ast.parse(formula, mode="eval")
-        except SyntaxError as exc:
-            raise FormulaValidationError("Formula expression is invalid") from exc
-        return {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
-
-    @classmethod
-    def _ordered_formula_definitions(cls, definitions: list[dict]) -> list[dict]:  # type: ignore[type-arg]
-        definition_by_key = {str(row["key"]): row for row in definitions}
-        formula_keys = set(definition_by_key)
-        graph = {
-            key: cls._formula_identifiers(str(row.get("formula") or "")) & formula_keys
-            for key, row in definition_by_key.items()
-        }
-        ordered: list[dict] = []  # type: ignore[type-arg]
-        visiting: set[str] = set()
-        visited: set[str] = set()
-
-        def visit(key: str) -> None:
-            if key in visited:
-                return
-            if key in visiting:
-                raise FormulaValidationError("Formula metric dependencies cannot contain cycles")
-            visiting.add(key)
-            for dependency in sorted(graph.get(key, set())):
-                visit(dependency)
-            visiting.remove(key)
-            visited.add(key)
-            ordered.append(definition_by_key[key])
-
-        for row in definitions:
-            visit(str(row["key"]))
-        return ordered
-
-    @classmethod
-    def _validate_formula_expression(cls, formula: str, metric_keys: set[str]) -> None:
-        referenced_keys = cls._formula_identifiers(formula)
-        unknown = sorted(referenced_keys - metric_keys)
-        if unknown:
-            raise FormulaValidationError(
-                f"Formula references unknown metric keys: {', '.join(unknown)}"
-            )
-        cls._evaluate_formula(formula, {key: Decimal("1") for key in referenced_keys})
-
-    @classmethod
-    def _evaluate_formula(cls, formula: str, values: dict[str, Decimal]) -> Decimal:
-        try:
-            tree = ast.parse(formula, mode="eval")
-        except SyntaxError as exc:
-            raise FormulaValidationError("Formula expression is invalid") from exc
-        return cls._evaluate_formula_node(tree.body, values)
-
-    @classmethod
-    def _evaluate_formula_node(cls, node: ast.AST, values: dict[str, Decimal]) -> Decimal:
-        if isinstance(node, ast.BinOp):
-            left = cls._evaluate_formula_node(node.left, values)
-            right = cls._evaluate_formula_node(node.right, values)
-            if isinstance(node.op, ast.Div):
-                if right == Decimal("0"):
-                    raise FormulaDivideByZeroError("Formula division by zero")
-                return left / right
-            operator_fn = _FORMULA_OPERATORS.get(type(node.op))
-            if operator_fn is None:
-                raise FormulaValidationError("Formula uses an unsupported operator")
-            return operator_fn(left, right)
-        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
-            value = cls._evaluate_formula_node(node.operand, values)
-            return value if isinstance(node.op, ast.UAdd) else -value
-        if isinstance(node, ast.Name):
-            if node.id not in values:
-                raise FormulaMissingInputError(f"Formula input {node.id} is unavailable")
-            return values[node.id]
-        if isinstance(node, ast.Constant) and isinstance(node.value, int | float):
-            return Decimal(str(node.value))
-        raise FormulaValidationError("Formula uses unsupported syntax")
-
-    @staticmethod
     def _to_entry_row(row: dict) -> FinancialEntryRow:  # type: ignore[type-arg]
         def _actual(key: str) -> str | None:
             v = row.get(key)
@@ -4857,6 +4907,20 @@ class FinancialService:
         else:
             metric_keys = set(self._default_metric_keys())
             cost_keys = set(self._default_cost_category_keys())
+            # Both grid and selection endpoints must infer the same scope from
+            # canonical values, including benefit lines. Their compatibility
+            # projections intentionally expose different row shapes.
+            definition_keys = {
+                row["id"]: str(row["key"])
+                for row in getattr(self._repo, "list_metric_definitions", lambda: [])()
+            }
+            canonical_values = getattr(
+                self._repo, "list_configurable_metric_values", lambda _initiative_id: []
+            )(initiative_id)
+            for value in canonical_values:
+                key = definition_keys.get(value.get("metric_definition_id"))
+                if key in valid_metric_keys and _dec(value.get("value")) != 0:
+                    metric_keys.add(key)
             for row in entries:
                 self._add_data_bearing_metric_keys(
                     metric_keys,

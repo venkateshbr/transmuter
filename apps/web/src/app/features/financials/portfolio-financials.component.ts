@@ -1,3 +1,4 @@
+import { Subscription } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -25,14 +26,24 @@ interface PeriodRow {
   month: number | null;
   benefits_plan: string;
   benefits_actual: string;
+  benefits_variance: string;
+  benefits_variance_status: 'positive' | 'negative' | 'zero';
   recurring_costs_plan: string;
   recurring_costs_actual: string;
+  recurring_costs_variance: string;
+  recurring_costs_variance_status: 'positive' | 'negative' | 'zero';
   one_off_costs_plan: string;
   one_off_costs_actual: string;
+  one_off_costs_variance: string;
+  one_off_costs_variance_status: 'positive' | 'negative' | 'zero';
   total_costs_plan: string;
   total_costs_actual: string;
+  total_costs_variance: string;
+  total_costs_variance_status: 'positive' | 'negative' | 'zero';
   net_value_plan: string;
   net_value_actual: string;
+  net_value_variance: string;
+  net_value_variance_status: 'positive' | 'negative' | 'zero';
 }
 
 interface BreakdownRow {
@@ -336,7 +347,7 @@ interface ValueBridgeResponse {
         <ng-template dashboardWidget="value_bridge" widgetTitle="Value bridge" widgetDescription="Base, high and actual net value" widgetDefaultSize="medium">
           <section class="card h-full p-6">
             <p class="text-[10px] font-black uppercase tracking-widest text-[var(--t-accent)]">Value bridge · {{ valueBridge()?.basis_label || 'All years' }}</p>
-            <div class="mt-5 grid gap-3"><div class="bg-[var(--t-surface-raised)] p-3"><p class="text-[9px] uppercase tracking-widest">Base net</p><p class="mt-1 text-lg font-black">{{ formatMoney(valueBridge()?.base_case?.net) }}</p></div><div class="bg-[var(--t-surface-raised)] p-3"><p class="text-[9px] uppercase tracking-widest">High net</p><p class="mt-1 text-lg font-black">{{ formatMoney(valueBridge()?.high_case?.net) }}</p></div><div class="bg-[var(--t-surface-raised)] p-3"><p class="text-[9px] uppercase tracking-widest">Actual net</p><p class="mt-1 text-lg font-black">{{ formatMoney(valueBridge()?.actual?.net) }}</p></div></div>
+            <div class="mt-5 grid gap-3"><div class="bg-[var(--t-surface-raised)] p-3"><p class="text-[9px] uppercase tracking-widest">Base net</p><p class="mt-1 text-lg font-black">{{ valueBridge() ? formatMoney(valueBridge()!.base_case.net) : 'Unavailable' }}</p></div><div class="bg-[var(--t-surface-raised)] p-3"><p class="text-[9px] uppercase tracking-widest">High net</p><p class="mt-1 text-lg font-black">{{ valueBridge() ? formatMoney(valueBridge()!.high_case.net) : 'Unavailable' }}</p></div><div class="bg-[var(--t-surface-raised)] p-3"><p class="text-[9px] uppercase tracking-widest">Actual net</p><p class="mt-1 text-lg font-black">{{ valueBridge() ? formatMoney(valueBridge()!.actual.net) : 'Unavailable' }}</p></div></div>
           </section>
         </ng-template>
 
@@ -443,6 +454,15 @@ interface ValueBridgeResponse {
         [baselineLabel]="trendBaselineLabel()"
         (periodSelected)="openTrendPeriod($event)" />
 
+      @if (boardPackError()) {
+        <div class="border border-red-500/30 p-4 text-sm text-red-500" role="alert">{{ boardPackError() }}<button type="button" class="btn-secondary ml-4" (click)="exportBoardPack()" aria-label="Retry board pack export">Retry export</button></div>
+      }
+      @if (valueBridgeError()) {
+        <div class="border border-red-500/30 p-4 text-sm text-red-500" role="alert">{{ valueBridgeError() }}<button type="button" class="btn-secondary ml-4" (click)="loadValueBridge()" aria-label="Retry loading value bridge">Retry value bridge</button></div>
+      }
+      @if (valueRampError()) {
+        <div class="border border-red-500/30 p-4 text-sm text-red-500" role="alert">{{ valueRampError() }}<button type="button" class="btn-secondary ml-4" (click)="loadValueRamp()" aria-label="Retry loading value ramp">Retry value ramp</button></div>
+      }
       <section class="grid gap-6 xl:grid-cols-[1fr_1.4fr]">
         <div class="card p-5">
           <div class="flex items-start justify-between gap-4">
@@ -534,15 +554,15 @@ interface ValueBridgeResponse {
         <div class="grid gap-4 p-5 md:grid-cols-3">
           <div class="border border-[var(--t-border)] bg-[var(--t-surface-raised)] p-4">
             <p class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Base Net</p>
-            <p class="mt-2 text-xl font-black text-[var(--t-text-primary)]">{{ formatMoney(valueBridge()?.base_case?.net) }}</p>
+            <p class="mt-2 text-xl font-black text-[var(--t-text-primary)]">{{ valueBridge() ? formatMoney(valueBridge()!.base_case.net) : 'Unavailable' }}</p>
           </div>
           <div class="border border-[var(--t-border)] bg-[var(--t-surface-raised)] p-4">
             <p class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">High Net</p>
-            <p class="mt-2 text-xl font-black text-[var(--t-text-primary)]">{{ formatMoney(valueBridge()?.high_case?.net) }}</p>
+            <p class="mt-2 text-xl font-black text-[var(--t-text-primary)]">{{ valueBridge() ? formatMoney(valueBridge()!.high_case.net) : 'Unavailable' }}</p>
           </div>
           <div class="border border-[var(--t-border)] bg-[var(--t-surface-raised)] p-4">
             <p class="text-[9px] font-black uppercase tracking-widest text-[var(--t-text-tertiary)]">Actual Net</p>
-            <p class="mt-2 text-xl font-black text-[var(--t-text-primary)]">{{ formatMoney(valueBridge()?.actual?.net) }}</p>
+            <p class="mt-2 text-xl font-black text-[var(--t-text-primary)]">{{ valueBridge() ? formatMoney(valueBridge()!.actual.net) : 'Unavailable' }}</p>
           </div>
         </div>
       </section>
@@ -603,29 +623,29 @@ interface ValueBridgeResponse {
                       <td class="px-4 py-3">{{ formatMoney(row.benefits_plan) }}</td>
                       @if (showActuals()) {
                         <td class="px-4 py-3">{{ formatMoney(row.benefits_actual) }}</td>
-                        <td class="px-4 py-3" [class.text-emerald-600]="delta(row.benefits_actual, row.benefits_plan) >= 0" [class.text-red-500]="delta(row.benefits_actual, row.benefits_plan) < 0">{{ formatMoney(delta(row.benefits_actual, row.benefits_plan)) }}</td>
+                        <td class="px-4 py-3" [class.text-emerald-600]="row.benefits_variance_status !== 'negative'" [class.text-red-500]="row.benefits_variance_status === 'negative'">{{ formatMoney(row.benefits_variance) }}</td>
                       }
                     }
                     <td class="px-4 py-3">{{ formatMoney(row.recurring_costs_plan) }}</td>
                     @if (showActuals()) {
                       <td class="px-4 py-3">{{ formatMoney(row.recurring_costs_actual) }}</td>
-                      <td class="px-4 py-3" [class.text-emerald-600]="delta(row.recurring_costs_actual, row.recurring_costs_plan) <= 0" [class.text-red-500]="delta(row.recurring_costs_actual, row.recurring_costs_plan) > 0">{{ formatMoney(delta(row.recurring_costs_actual, row.recurring_costs_plan)) }}</td>
+                      <td class="px-4 py-3" [class.text-emerald-600]="row.recurring_costs_variance_status !== 'positive'" [class.text-red-500]="row.recurring_costs_variance_status === 'positive'">{{ formatMoney(row.recurring_costs_variance) }}</td>
                     }
                     <td class="px-4 py-3">{{ formatMoney(row.one_off_costs_plan) }}</td>
                     @if (showActuals()) {
                       <td class="px-4 py-3">{{ formatMoney(row.one_off_costs_actual) }}</td>
-                      <td class="px-4 py-3" [class.text-emerald-600]="delta(row.one_off_costs_actual, row.one_off_costs_plan) <= 0" [class.text-red-500]="delta(row.one_off_costs_actual, row.one_off_costs_plan) > 0">{{ formatMoney(delta(row.one_off_costs_actual, row.one_off_costs_plan)) }}</td>
+                      <td class="px-4 py-3" [class.text-emerald-600]="row.one_off_costs_variance_status !== 'positive'" [class.text-red-500]="row.one_off_costs_variance_status === 'positive'">{{ formatMoney(row.one_off_costs_variance) }}</td>
                     }
                     <td class="px-4 py-3 font-bold">{{ formatMoney(row.total_costs_plan) }}</td>
                     @if (showActuals()) {
                       <td class="px-4 py-3">{{ formatMoney(row.total_costs_actual) }}</td>
-                      <td class="px-4 py-3" [class.text-emerald-600]="delta(row.total_costs_actual, row.total_costs_plan) <= 0" [class.text-red-500]="delta(row.total_costs_actual, row.total_costs_plan) > 0">{{ formatMoney(delta(row.total_costs_actual, row.total_costs_plan)) }}</td>
+                      <td class="px-4 py-3" [class.text-emerald-600]="row.total_costs_variance_status !== 'positive'" [class.text-red-500]="row.total_costs_variance_status === 'positive'">{{ formatMoney(row.total_costs_variance) }}</td>
                     }
                     @if (showBenefits()) {
                       <td class="px-4 py-3 font-black text-[var(--t-accent)]">{{ formatMoney(row.net_value_plan) }}</td>
                       @if (showActuals()) {
                         <td class="px-4 py-3 font-black text-[var(--t-accent)]">{{ formatMoney(row.net_value_actual) }}</td>
-                        <td class="px-4 py-3" [class.text-emerald-600]="delta(row.net_value_actual, row.net_value_plan) >= 0" [class.text-red-500]="delta(row.net_value_actual, row.net_value_plan) < 0">{{ formatMoney(delta(row.net_value_actual, row.net_value_plan)) }}</td>
+                        <td class="px-4 py-3" [class.text-emerald-600]="row.net_value_variance_status !== 'negative'" [class.text-red-500]="row.net_value_variance_status === 'negative'">{{ formatMoney(row.net_value_variance) }}</td>
                       }
                     }
                   </tr>
@@ -690,6 +710,10 @@ interface ValueBridgeResponse {
 
           @if (contributorsLoading()) {
             <div class="py-10 text-sm font-bold text-[var(--t-text-secondary)]">Loading contributors...</div>
+          } @else if (contributorsError()) {
+            <div class="py-6 text-sm text-red-500" role="alert">{{ contributorsError() }}
+              <button type="button" class="btn-secondary mt-3" (click)="openPeriod(selectedPeriod()!)" aria-label="Retry loading contributors">Retry contributors</button>
+            </div>
           } @else if (!(contributors()?.contributors || []).length) {
             <div class="py-10 text-sm font-bold text-[var(--t-text-secondary)]">No initiatives contributed to this period under the current filters.</div>
           } @else {
@@ -817,6 +841,14 @@ export class PortfolioFinancialsComponent implements OnInit {
   contributors = signal<ContributorsResponse | null>(null);
   selectedPeriod = signal<PeriodRow | null>(null);
   contributorsLoading = signal(false);
+  contributorsError = signal<string | null>(null);
+  valueRampError = signal<string | null>(null);
+  valueBridgeError = signal<string | null>(null);
+  boardPackError = signal<string | null>(null);
+  private portfolioRequest?: Subscription;
+  private contributorsRequest?: Subscription;
+  private valueBridgeRequest?: Subscription;
+  private valueRampRequest?: Subscription;
   configuration = signal<FinancialConfiguration | null>(null);
   reportingCurrency = signal('');
   tenantAnnualBaselines = signal<AnnualBaselineValue[]>([]);
@@ -927,13 +959,18 @@ export class PortfolioFinancialsComponent implements OnInit {
   }
 
   load(): void {
+    this.portfolioRequest?.unsubscribe();
+    this.valueRampRequest?.unsubscribe();
+    this.valueBridgeRequest?.unsubscribe();
+    this.valueRamp.set(null);
+    this.valueBridge.set(null);
     this.loading.set(true);
     this.loadError.set(null);
     const params = new URLSearchParams({ granularity: this.granularity() });
     if (this.year()) params.set('year', String(this.year()));
     if (this.categoryKey()) params.set('category_key', this.categoryKey());
     if (this.stage()) params.set('stage', this.stage());
-    this.api.get<PortfolioFinancialsResponse>(`/portfolio/financials?${params.toString()}`)
+    this.portfolioRequest = this.api.get<PortfolioFinancialsResponse>(`/portfolio/financials?${params.toString()}`)
       .subscribe({
         next: res => {
           const currency = this.normalizeCurrency(res.reporting_currency);
@@ -957,29 +994,37 @@ export class PortfolioFinancialsComponent implements OnInit {
   }
 
   loadValueRamp(): void {
+    this.valueRampRequest?.unsubscribe();
+    this.valueRamp.set(null);
+    this.valueRampError.set(null);
     const params = new URLSearchParams({ granularity: this.granularity() });
     if (this.year()) params.set('run_rate_year', String(this.year()));
     if (this.categoryKey()) params.set('category_key', this.categoryKey());
     if (this.stage()) params.set('stage', this.stage());
     if (this.asOfDate()) params.set('as_of_date', this.asOfDate());
-    this.api.get<ValueRampResponse>(`/portfolio/value-ramp?${params.toString()}`)
+    this.valueRampRequest = this.api.get<ValueRampResponse>(`/portfolio/value-ramp?${params.toString()}`)
       .subscribe({
         next: res => this.valueRamp.set(res),
-        error: () => this.valueRamp.set(null),
+        error: () => this.valueRampError.set('Value ramp could not be loaded. Retry before using these figures.'),
       });
   }
 
   loadValueBridge(): void {
+    this.valueBridgeRequest?.unsubscribe();
+    this.valueBridge.set(null);
+    this.valueBridgeError.set(null);
     const params = new URLSearchParams({ basis: this.valueBridgeBasis() });
     if (this.year()) params.set('year', String(this.year()));
-    this.api.get<ValueBridgeResponse>(`/portfolio/value-bridge?${params.toString()}`)
+    this.valueBridgeRequest = this.api.get<ValueBridgeResponse>(`/portfolio/value-bridge?${params.toString()}`)
       .subscribe({
         next: res => this.valueBridge.set(res),
-        error: () => this.valueBridge.set(null),
+        error: () => this.valueBridgeError.set('Value bridge could not be loaded. Retry before using these figures.'),
       });
   }
 
   openPeriod(row: PeriodRow): void {
+    this.contributorsRequest?.unsubscribe();
+    this.contributorsError.set(null);
     this.selectedPeriod.set(row);
     this.contributors.set(null);
     this.contributorsLoading.set(true);
@@ -990,14 +1035,15 @@ export class PortfolioFinancialsComponent implements OnInit {
     });
     if (this.categoryKey()) params.set('category_key', this.categoryKey());
     if (this.stage()) params.set('stage', this.stage());
-    this.api.get<ContributorsResponse>(`/portfolio/financials/contributors?${params.toString()}`)
+    this.contributorsRequest = this.api.get<ContributorsResponse>(`/portfolio/financials/contributors?${params.toString()}`)
       .subscribe({
         next: res => {
           this.contributors.set(res);
           this.contributorsLoading.set(false);
         },
         error: () => {
-          this.contributors.set({ period: row.period, granularity: this.granularity(), contributors: [] });
+          this.contributors.set(null);
+          this.contributorsError.set('Contributors could not be loaded. Retry to see the source initiatives.');
           this.contributorsLoading.set(false);
         },
       });
@@ -1009,13 +1055,11 @@ export class PortfolioFinancialsComponent implements OnInit {
   }
 
   closeDrawer(): void {
+    this.contributorsRequest?.unsubscribe();
+    this.contributorsError.set(null);
     this.selectedPeriod.set(null);
     this.contributors.set(null);
     this.contributorsLoading.set(false);
-  }
-
-  delta(actual: string | number | null | undefined, plan: string | number | null | undefined): number {
-    return this.parseMoney(actual) - this.parseMoney(plan);
   }
 
   formatMoney(value: string | number | null | undefined): string {
@@ -1062,6 +1106,7 @@ export class PortfolioFinancialsComponent implements OnInit {
   }
 
   exportBoardPack(): void {
+    this.boardPackError.set(null);
     this.exportingBoardPack.set(true);
     const params = new URLSearchParams({ basis: this.valueBridgeBasis() });
     if (this.year()) params.set('year', String(this.year()));
@@ -1075,7 +1120,10 @@ export class PortfolioFinancialsComponent implements OnInit {
         URL.revokeObjectURL(url);
         this.exportingBoardPack.set(false);
       },
-      error: () => this.exportingBoardPack.set(false),
+      error: () => {
+        this.exportingBoardPack.set(false);
+        this.boardPackError.set('Board pack export failed. Retry the export to download a current workbook.');
+      },
     });
   }
 

@@ -5,27 +5,14 @@ GitHub remains the workflow system of record: every release entry should link th
 issue, PR, commit, dev validation evidence, schema SQL, and production promotion
 status.
 
-## Baseline review candidate — 2026-10-12
+## Baseline remediation — 2026-10-13
 
-- Governing issue: [#600](https://github.com/venkateshbr/transmuter/issues/600).
-- Branch: `chore/600-release-baseline-review`; starting main `357108c`.
-- Evidence: [release baseline review](RELEASE_BASELINE_REVIEW_2026_10_12.md).
-- Included: preserved local reset/seed/testing work, financial schema compatibility,
-  Roadmap trace fix, external AI masking, documentation reconciliation, missing
-  workflow/RAG migration and CI/dependency remediation from #563/#564.
-- Live dev: API `hostinger-dev-74bc297`, web `hostinger-dev-f2ce537`; public health
-  HTTP 200. Candidate application deployment has not been accepted.
-- Live production: stopped; public health HTTP 404. No promotion performed.
-- Live schema: production 78 tables / development 84, all RLS enabled. New
-  migration `20261012000001_reconcile_workflow_and_rag_tables.sql` is locally
-  validated only; no remote SQL was applied.
-- Hostinger audit jobs `119577961` and `119578351` completed read-only database
-  inspection and were cleaned up. This is deployment capability evidence for
-  a temporary container, not an application rollout.
-- Acceptance/publication gates remain #602 authorization, #563 npm high audit,
-  #605 real HTTP acceptance/compatibility, and #505 immutable application deployment provenance. Preserve audit gates.
-- Exact candidate SHA and draft release are recorded in #600 after the review
-  commit; a draft is not production sign-off or acceptance.
+- Governing [#600](https://github.com/venkateshbr/transmuter/issues/600), [PR #606](https://github.com/venkateshbr/transmuter/pull/606); source branch `chore/600-release-baseline-review`.
+- [Review evidence](RELEASE_BASELINE_REVIEW_2026_10_12.md) and [native browser coverage](../user-guides/local-release-guide-browser-validation.md).
+- Fresh local acceptance passed:84 tables/zero drift,747 Python,18 real HTTP,broad UI,nine roles,three headed native Chrome journeys25.5s. Financial, dependency, schema-copy and role authorization fixes included. Additional billing isolation/encrypted credential checks passed.
+- Development immutable rollout, exact main SHA and public acceptance are pending; record verified image IDs/revisions and backup checksum after execution.
+- Production remains stopped; no promotion is authorized by this entry. Tag is not created yet.
+- Stripe checkout is conditional on sandbox ownership; Microsoft connected-provider acceptance remains external. These are not described as passed.
 
 ## Process
 

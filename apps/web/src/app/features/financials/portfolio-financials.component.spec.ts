@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../../core/services/api.service';
 import { PortfolioFinancialTrendComponent } from './portfolio-financial-trend.component';
@@ -97,5 +97,32 @@ describe('PortfolioFinancialsComponent target summary', () => {
       .toContain('60.1%');
     expect(element.querySelector('[data-testid="portfolio-target-summary"]')?.textContent)
       .toContain('Cost savings contribute to Benefits and Net Run-rate Value');
+  });
+});
+
+
+describe('PortfolioFinancialsComponent filter requests', () => {
+  it('keeps the latest financial selection when an older response arrives late', () => {
+    const first = new Subject<unknown>();
+    const latest = new Subject<unknown>();
+    let calls = 0;
+    const get = vi.fn((path: string) => path.startsWith('/portfolio/financials?')
+      ? (++calls === 1 ? first : latest)
+      : of({ periods: [], in_year: [] }));
+    TestBed.configureTestingModule({
+      imports: [PortfolioFinancialsComponent],
+      providers: [provideRouter([]), { provide: ApiService, useValue: { get } }],
+    });
+    const fixture = TestBed.createComponent(PortfolioFinancialsComponent);
+    const component = fixture.componentInstance;
+    component.year.set(2027);
+    component.load();
+    component.year.set(2028);
+    component.load();
+    latest.next({ reporting_currency: 'USD', selected_year: 2028 });
+    first.next({ reporting_currency: 'USD', selected_year: 2027 });
+    expect(component.response()?.selected_year).toBe(2028);
+    expect(component.year()).toBe(2028);
+    fixture.destroy();
   });
 });

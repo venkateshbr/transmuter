@@ -571,6 +571,7 @@ interface StageGateDefinition {
     </div>
   `,
   styles: [`
+    @reference "tailwindcss";
     .card {
       @apply rounded-xl border p-5 shadow-sm bg-[var(--t-surface)] transition-all duration-200;
       border-color: var(--t-border);

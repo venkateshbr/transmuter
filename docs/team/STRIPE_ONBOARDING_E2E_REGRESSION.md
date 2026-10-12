@@ -1,6 +1,27 @@
 # Stripe Onboarding and Tenant Deletion E2E Regression
 
+Last reviewed: 2026-10-13. Governing baseline: [#600](https://github.com/venkateshbr/transmuter/issues/600).
+
 Purpose: reusable launch-regression scenario for the complete multi-tenant SaaS flow through the public Hostinger production hostname, Stripe sandbox checkout, webhook provisioning, tenant UI setup, and platform-admin tenant cleanup.
+
+## Current local baseline and remote scope
+
+The core local acceptance does not certify Stripe checkout. The opt-in native
+headed Chrome suite is `apps/web/e2e/local-signup-sandbox.spec.mjs`, with its
+separate `playwright.local-signup-sandbox.config.mjs`. It uses localhost, hosted
+Stripe test checkout and a verified local webhook listener. It remains pending
+until sandbox configuration and the shared-account webhook ownership checks are
+complete. Run it only after the operator confirms the isolated sandbox is ready:
+
+```bash
+cd apps/web
+TRANSMUTER_LOCAL_STRIPE_SANDBOX=1 node node_modules/@playwright/test/cli.js test --config playwright.local-signup-sandbox.config.mjs
+```
+
+The production-hostname scenario below is a separate historical remote regression
+procedure. Executing it requires an explicitly authorized remote test and verified
+Stripe sandbox routing; passing the local suite does not certify production.
+Never use live Stripe credentials or change other applications' webhook endpoints.
 
 ## Scope
 
@@ -39,6 +60,7 @@ Use a unique suffix per run, for example `YYYYMMDD-HHMM`.
 - Organization slug: `regression-e2e-<suffix>`
 - Initial admin name: `Regression Demo Admin`
 - Initial admin email: `regression-e2e-<suffix>@example.com`
+- Initial password: choose an isolated test password and enter it in both password fields; keep it out of evidence and terminal output.
 - Planned users: `12`
 - Billing interval: `Monthly`
 - Stripe test card: `4242 4242 4242 4242`
@@ -49,14 +71,14 @@ Use a unique suffix per run, for example `YYYYMMDD-HHMM`.
 ## Scenario 1: Public Signup and Stripe Checkout
 
 1. Open `https://transmuter.ishirock.tech/get-started`.
-2. Enter the test organization and initial admin details.
+2. Enter the test organization, initial admin details, **Set password**, and **Confirm password**.
 3. Click `Continue to Stripe Checkout`.
 4. Confirm the browser is redirected to `https://checkout.stripe.com/...`.
 5. Confirm Stripe checkout shows:
    - `Subscribe to Transmuter Team`
    - `$999.00 per month`
    - Initial admin email prefilled.
-6. Enter the Stripe sandbox card details.
+6. Verify the session has a `cs_test_` identifier and hosted checkout visibly shows **Test mode** or **Sandbox**, then enter the Stripe sandbox card details.
 7. Click `Subscribe`.
 8. Confirm redirect returns to:
    - `https://transmuter.ishirock.tech/subscription/success?...`
@@ -82,14 +104,16 @@ After checkout completes:
 
 Expected result:
 
-- Tenant, signup intent, subscription record, and initial admin are provisioned by webhook-driven flow.
+- Tenant, signup intent, subscription record, and initial admin are provisioned exactly once.
+- The browser's `/billing/checkout-completion` response reports `login_ready: true` and `provisioning_status: provisioned` before the ready-page login action.
+- Webhook and verified checkout completion share idempotent provisioning. A ready page alone is not proof that the webhook was delivered; verify the event separately.
 
 ## Scenario 3: Tenant Admin Login
 
 1. Open `https://transmuter.ishirock.tech/auth/login`.
-2. Sign in as the newly provisioned tenant admin.
-3. If invite delivery produced a generated password, set or reset the tenant admin password in the sandbox auth admin console before this step.
-4. Confirm successful login lands on `/dashboard`.
+2. Sign in with the initial admin email and the exact password chosen in the signup form.
+3. Confirm successful login lands on `/dashboard`.
+4. Do not reset the password through Auth administration to make this check pass: that would hide a signup/provisioning defect. A generated or mailed password is not the self-service onboarding contract. People invitations use a separate invitation/setup lifecycle.
 
 Expected result:
 
@@ -141,7 +165,7 @@ After tenant admin login, use `People -> Invite Member` to create:
   - Email: `viewer-<tenant-slug>@example.com`
   - Role: `Viewer`
 
-For sandbox regression, set known test passwords for the generated Supabase Auth users before role login checks.
+For invitation regression, accept each app-owned invitation/setup link and choose a password through the product. Direct Auth-admin password setup may prepare seeded API role fixtures, but it does not prove invitation delivery or acceptance.
 
 Expected API behavior:
 
@@ -271,8 +295,9 @@ Record the following for every regression run:
   - Check latest `checkout.session.completed` webhook delivery.
   - Check backend logs for `/billing/webhook`.
 - Tenant provisioned but login fails:
-  - Check Supabase Auth user creation/invite state.
-  - Set a sandbox password for the generated admin user if needed.
+  - Check provisioning status and canonical Supabase identity/authorization parity.
+  - Confirm login uses the password entered during signup.
+  - Investigate the provisioning defect instead of resetting the admin password to bypass this acceptance check.
 - Delete preview fails:
   - Check tenant-scoped cleanup table list for missing tables or missing `tenant_id`.
 - Delete modal button is not reachable:
@@ -287,13 +312,16 @@ Record the following for every regression run:
 
 This flow intentionally crosses Stripe-hosted checkout, so it should run as an opt-in regression, not as a default CI test.
 
-Recommended future command:
+The runnable local command is documented above. The local spec asserts real
+checkout completion, chosen-password login, exact-slug tenant deletion and login
+denial after deletion. Its config disables traces, video and automatic failure
+screenshots to avoid password/card-entry recording. Explicit screenshots show
+only ready, dashboard and deleted states. Checkout session, subscription and
+customer IDs are written to ignored `scratch/local-signup-sandbox/` for operator
+cleanup; credentials must never be written there.
 
-```bash
-TRANSMUTER_UI_BASE_URL=https://transmuter.ishirock.tech \
-TRANSMUTER_API_BASE_URL=https://transmuter.ishirock.tech/api \
-TRANSMUTER_E2E_STRIPE=true \
-npm run e2e:stripe-onboarding
-```
-
-Automation should still pause or require explicit operator approval before the final Stripe sandbox `Subscribe` click when run from an interactive assistant, because it creates a sandbox subscription and transmits payment test details to Stripe.
+Deleting a Transmuter tenant does not itself cancel provider-side subscriptions.
+After the browser run, the operator must cancel only the recorded test
+subscription and verify cleanup in Stripe. Preserve other applications' webhook
+endpoints and sandbox records. In a shared Stripe account, unrelated events must
+not provision tenants in this Transmuter environment.

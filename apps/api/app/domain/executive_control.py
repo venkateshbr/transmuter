@@ -5,7 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 DependencyType = Literal["blocks", "enables", "informs", "duplicates", "requires_decision"]
 DependencyStatus = Literal["proposed", "active", "at_risk", "blocking", "resolved", "cancelled"]
@@ -242,6 +242,20 @@ class AllocationRuleItem(BaseModel):
     is_locked: bool = False
     targets: list[AllocationTargetItem] = Field(default_factory=list)
     structured_weights: list[AllocationWeightItem] = Field(default_factory=list)
+
+    @computed_field
+    @property
+    def configured_percentage_total(self) -> str:
+        """Match the preview's structured weights with legacy zero-value fallback."""
+        percentages = {
+            row.initiative_id: Decimal(row.percentage or "0")
+            for row in self.structured_weights
+            if row.initiative_id
+        }
+        for initiative_id, value in self.weights.items():
+            if percentages.get(initiative_id, Decimal("0")) == 0:
+                percentages[initiative_id] = Decimal(str(value))
+        return format(sum(percentages.values(), Decimal("0")), ".4f")
 
 
 class AllocationTargetUpsert(BaseModel):

@@ -29,6 +29,104 @@ SHEET_NS = {"main": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 _AUTH_HEADERS: dict[str, str] | None = None
 
 
+def _assert_decimal_period_variances(data: dict) -> None:
+    for period in [*data["periods"], *data.get("broader_period_totals", [])]:
+        for prefix in ("benefits", "recurring_costs", "one_off_costs", "total_costs", "net_value"):
+            expected = Decimal(period[f"{prefix}_actual"]) - Decimal(period[f"{prefix}_plan"])
+            value = period[f"{prefix}_variance"]
+            assert isinstance(value, str), "Variance money must remain a JSON string"
+            assert Decimal(value) == expected
+            assert period[f"{prefix}_variance_status"] == (
+                "positive" if expected > 0 else "negative" if expected < 0 else "zero"
+            )
+
+
+def _financial_entries(grid: dict) -> list[dict]:
+    """Inspect canonical monthly API values using the established assertion names."""
+    roles = {row["id"]: row.get("semantic_role") for row in grid["definitions"]}
+    scenarios = {row["id"]: row["key"] for row in grid["scenarios"]}
+    prefixes = {"revenue_uplift": "revenue_uplift", "gross_profit_uplift": "gm_uplift"}
+    suffixes = {"plan_base": "base", "plan_high": "high", "actual": "actual"}
+    periods: dict[tuple[int, int], dict] = {}
+    for value in grid["values"]:
+        prefix = prefixes.get(roles.get(value["metric_definition_id"]))
+        suffix = suffixes.get(scenarios[value["scenario_id"]])
+        if not prefix or not suffix:
+            continue
+        assert isinstance(value["value"], str), "Money must remain a JSON string"
+        year, month = value["year"], value["month"]
+        row = periods.setdefault((year, month), {"year": year, "month": month, "quarter": None})
+        field = f"{prefix}_{suffix}"
+        row[field] = str(Decimal(row.get(field, "0")) + Decimal(value["value"]))
+    return list(periods.values())
+
+
+def _financial_payload(grid: dict, entries: list[dict], cost_lines: list[dict]) -> dict:
+    """Build genuine canonical API writes, resolving IDs from the tenant catalogue."""
+    definitions = {row.get("semantic_role"): row["id"] for row in grid["definitions"]}
+    scenarios = {row["key"]: row["id"] for row in grid["scenarios"]}
+    values = []
+    for entry in entries:
+        for role, prefix in [
+            ("revenue_uplift", "revenue_uplift"),
+            ("gross_profit_uplift", "gm_uplift"),
+        ]:
+            for scenario, suffix in [
+                ("plan_base", "base"),
+                ("plan_high", "high"),
+                ("actual", "actual"),
+            ]:
+                amount = entry.get(f"{prefix}_{suffix}")
+                if amount is not None:
+                    values.append(
+                        {
+                            "metric_definition_id": definitions[role],
+                            "scenario_id": scenarios[scenario],
+                            "year": entry["year"],
+                            "month": entry["month"],
+                            "value": str(amount),
+                        }
+                    )
+    return {"values": values, "cost_lines": cost_lines}
+
+
+def _configured_financial_grid(
+    client: httpx.Client, initiative_id: str, headers: dict
+) -> httpx.Response:
+    """Select the assertion metrics as a user before exercising the financial grid."""
+    response = client.get(f"/initiatives/{initiative_id}/financials", headers=headers)
+    response.raise_for_status()
+    grid = response.json()
+    if grid["locked"]:
+        return response
+    selection = client.get(f"/initiatives/{initiative_id}/financials/selections", headers=headers)
+    selection.raise_for_status()
+    selected = selection.json()["selected"]
+    assert set(grid["selections"]["metric_definition_ids"]) == set(
+        selected["metric_definition_ids"]
+    ), "Grid and scope endpoints must agree on canonical metrics"
+    required = {
+        row["id"]
+        for row in grid["definitions"]
+        if row.get("semantic_role") in {"revenue_uplift", "gross_profit_uplift"}
+    }
+    if not required.issubset(set(selected["metric_definition_ids"])):
+        selected["metric_definition_ids"] = sorted(
+            required | set(selected["metric_definition_ids"])
+        )
+        selected["metric_keys"] = sorted(
+            set(selected["metric_keys"])
+            | {row["key"] for row in grid["definitions"] if row["id"] in required}
+        )
+        saved = client.put(
+            f"/initiatives/{initiative_id}/financials/selections", headers=headers, json=selected
+        )
+        saved.raise_for_status()
+        response = client.get(f"/initiatives/{initiative_id}/financials", headers=headers)
+        response.raise_for_status()
+    return response
+
+
 def _client() -> httpx.Client:
     return httpx.Client(base_url=BASE_URL, timeout=20)
 
@@ -62,6 +160,12 @@ def test_real_api_seeded_dashboard_and_meetings() -> None:
         dashboard.raise_for_status()
         dashboard_data = dashboard.json()
         assert dashboard_data["summary"]["total_initiatives"] >= 5
+        portfolio = client.get(
+            "/portfolio/financials?granularity=monthly&year=2026", headers=headers
+        )
+        portfolio.raise_for_status()
+        assert portfolio.json()["periods"], "Seeded financial periods are required"
+        _assert_decimal_period_variances(portfolio.json())
 
         chat = client.post(
             "/ai/chat",
@@ -126,6 +230,19 @@ def test_real_api_executive_control_tower_phase_2a() -> None:
         )
         rules.raise_for_status()
         rule_items = rules.json()
+        for rule in rule_items:
+            percentages = {
+                row["initiative_id"]: Decimal(row["percentage"] or "0")
+                for row in rule["structured_weights"]
+                if row.get("initiative_id")
+            }
+            for initiative_id, value in rule["weights"].items():
+                if percentages.get(initiative_id, Decimal("0")) == 0:
+                    percentages[initiative_id] = Decimal(str(value))
+            assert isinstance(rule["configured_percentage_total"], str)
+            assert Decimal(rule["configured_percentage_total"]) == sum(
+                percentages.values(), Decimal("0")
+            )
         assert any(item["allocation_method"] == "benefit_weighted" for item in rule_items)
 
         runs = client.get(
@@ -338,9 +455,9 @@ def test_real_api_meeting_crud_session_and_action_flow() -> None:
             )
             minutes.raise_for_status()
             minutes_markdown = minutes.json()["minutes_markdown"]
-            assert "## AI Summary" in minutes_markdown
-            assert "## Agenda Discussion" in minutes_markdown
-            assert "### Session-specific acceptance agenda" in minutes_markdown
+            assert "## Executive Summary" in minutes_markdown
+            assert "## Key Discussion" in minutes_markdown
+            assert "Agenda context: included" in minutes_markdown
             assert "rollback owner" in minutes_markdown
             assert "## Transcript Summary Source" not in minutes_markdown
             assert "Rupa Menon:" not in minutes_markdown
@@ -669,14 +786,11 @@ def test_real_api_initiative_template_import_flow() -> None:
             assert fetched_data["counts"]["risks_open"] >= 1
             assert fetched_data["counts"]["milestones_total"] >= 1
 
-            financials = client.get(
-                f"/initiatives/{initiative_id}/financials",
-                headers=headers,
-            )
+            financials = _configured_financial_grid(client, initiative_id, headers)
             financials.raise_for_status()
             row = next(
                 item
-                for item in financials.json()["entries"]
+                for item in _financial_entries(financials.json())
                 if item["year"] == 2026 and item["month"] == 6
             )
             assert Decimal(row["revenue_uplift_base"]) == Decimal("100000.0000")
@@ -761,14 +875,11 @@ def test_real_api_initiative_template_import_flow() -> None:
             assert updated_data["name"] == updated_name
             assert updated_data["summary"] == "Updated through existing initiative workbook import."
 
-            updated_financials = client.get(
-                f"/initiatives/{initiative_id}/financials",
-                headers=headers,
-            )
+            updated_financials = _configured_financial_grid(client, initiative_id, headers)
             updated_financials.raise_for_status()
             updated_row = next(
                 item
-                for item in updated_financials.json()["entries"]
+                for item in _financial_entries(updated_financials.json())
                 if Decimal(item["revenue_uplift_base"]) == Decimal("33333.0000")
             )
             assert Decimal(updated_row["revenue_uplift_base"]) == Decimal("33333.0")
@@ -846,12 +957,9 @@ def test_real_api_initiative_intake_hitl_create_flow() -> None:
                 for item in risks.json()["items"]
             )
 
-            financials = client.get(
-                f"/initiatives/{initiative_id}/financials",
-                headers=headers,
-            )
+            financials = _configured_financial_grid(client, initiative_id, headers)
             financials.raise_for_status()
-            assert financials.json()["entries"] == []
+            assert _financial_entries(financials.json()) == []
 
             cost_lines = client.get(
                 f"/initiatives/{initiative_id}/financials/cost-lines",
@@ -1128,16 +1236,16 @@ def test_real_api_governance_gate_submission_and_portfolio_health() -> None:
             gates = client.get(f"/initiatives/{initiative_id}/gates", headers=headers)
             gates.raise_for_status()
             gates_data = gates.json()
-            assert [gate["gate_number"] for gate in gates_data["gates"]] == [1, 2]
+            assert [gate["gate_number"] for gate in gates_data["gates"]] == [1, 2, 3, 4, 5]
             assert gates_data["active_submission"] is None
 
             blocked_stage = client.put(
                 f"/initiatives/{initiative_id}",
                 headers=headers,
-                json={"stage": "in_progress"},
+                json={"stage": "validated"},
             )
             assert blocked_stage.status_code == 400
-            assert "Gate 1 must be approved" in blocked_stage.json()["detail"]
+            assert "must be approved" in blocked_stage.json()["detail"]
 
             criteria = client.get(
                 f"/initiatives/{initiative_id}/gates/1/criteria",
@@ -1169,7 +1277,7 @@ def test_real_api_governance_gate_submission_and_portfolio_health() -> None:
                 headers=headers,
                 json={
                     "criteria_snapshot": [
-                        {**criteria_data[0], "ticked": True},
+                        {**criterion, "ticked": True} for criterion in criteria_data
                     ],
                     "commentary": "Ready for acceptance governance review.",
                 },
@@ -1197,15 +1305,15 @@ def test_real_api_governance_gate_submission_and_portfolio_health() -> None:
 
             detail = client.get(f"/initiatives/{initiative_id}", headers=headers)
             detail.raise_for_status()
-            assert detail.json()["stage"] == "in_progress"
+            assert detail.json()["stage"] == "validated"
 
             blocked_complete = client.put(
                 f"/initiatives/{initiative_id}",
                 headers=headers,
-                json={"stage": "complete"},
+                json={"stage": "planned"},
             )
             assert blocked_complete.status_code == 400
-            assert "Gate 2 must be approved" in blocked_complete.json()["detail"]
+            assert "must be approved" in blocked_complete.json()["detail"]
 
             portfolio_after = client.get("/portfolio/governance", headers=headers)
             portfolio_after.raise_for_status()
@@ -1661,18 +1769,14 @@ def test_real_api_financial_grid_save_reload_and_value_bridge() -> None:
         initiatives = client.get("/initiatives", headers=headers)
         initiatives.raise_for_status()
         initiative_items = initiatives.json()["items"]
-        initiative_id = initiative_items[0]["id"]
-        for item in initiative_items:
-            candidate = client.get(f"/initiatives/{item['id']}/financials", headers=headers)
-            candidate.raise_for_status()
-            if not candidate.json()["locked"]:
-                initiative_id = item["id"]
-                break
+        initiative_id = next(
+            item["id"] for item in initiative_items if item.get("initiative_code") == "TRN-001"
+        )
 
-        grid = client.get(f"/initiatives/{initiative_id}/financials", headers=headers)
+        grid = _configured_financial_grid(client, initiative_id, headers)
         grid.raise_for_status()
         assert grid.json()["locked"] is False
-        entries = grid.json()["entries"]
+        entries = _financial_entries(grid.json())
         assert entries, "seeded initiative must include financial entries"
         period_keys = {(entry["year"], entry["quarter"], entry["month"]) for entry in entries}
         assert len(period_keys) == len(entries), "financial periods must be unique"
@@ -1707,9 +1811,10 @@ def test_real_api_financial_grid_save_reload_and_value_bridge() -> None:
             saved = client.put(
                 f"/initiatives/{initiative_id}/financials",
                 headers=headers,
-                json={
-                    "entries": [update_entry],
-                    "cost_lines": [
+                json=_financial_payload(
+                    grid.json(),
+                    [update_entry],
+                    [
                         {
                             "name": cost_name,
                             "category_key": cost_category_key,
@@ -1721,21 +1826,28 @@ def test_real_api_financial_grid_save_reload_and_value_bridge() -> None:
                             "is_recurring": True,
                         }
                     ],
-                },
+                ),
             )
             saved.raise_for_status()
 
-            reloaded = client.get(f"/initiatives/{initiative_id}/financials", headers=headers)
+            reloaded = _configured_financial_grid(client, initiative_id, headers)
             reloaded.raise_for_status()
             matching = [
                 entry
-                for entry in reloaded.json()["entries"]
+                for entry in _financial_entries(reloaded.json())
                 if entry["year"] == update_entry["year"]
                 and entry["quarter"] == update_entry["quarter"]
                 and entry["month"] == update_entry["month"]
             ]
             assert matching
             assert Decimal(matching[0]["revenue_uplift_base"]) == Decimal("123456.7800")
+            assert "gm_uplift_actual" in matching[0], {
+                "selected": reloaded.json()["selections"]["metric_keys"],
+                "period_fields": list(matching[0]),
+                "definitions": [
+                    (row["key"], row.get("semantic_role")) for row in reloaded.json()["definitions"]
+                ],
+            }
             assert Decimal(matching[0]["gm_uplift_actual"]) == Decimal("35000.0000")
 
             cost_lines = client.get(
@@ -1819,7 +1931,7 @@ def test_real_api_financial_grid_save_reload_and_value_bridge() -> None:
             client.put(
                 f"/initiatives/{initiative_id}/financials",
                 headers=headers,
-                json={"entries": [restore], "cost_lines": []},
+                json=_financial_payload(grid.json(), [restore], []),
             )
             if cost_line_id:
                 client.delete(
@@ -1858,6 +1970,76 @@ def test_real_api_financial_configuration_category_reassignment_and_portfolio_ro
         amount_plan = Decimal("4321.0000")
         amount_actual = Decimal("3210.0000")
         year = 2026
+
+        # A rejected late item must not apply the preceding valid category edit.
+        before = next(item for item in items if item["item_type"] == "cost_category")
+        edited = {**before, "label": "Must not persist rejected compatibility edit"}
+        invalid = {
+            "key": f"unknown_{uuid4().hex[:12]}",
+            "label": "Unknown metric",
+            "item_type": "metric",
+            "group_key": group["key"],
+            "system_metric_key": "unknown_metric",
+        }
+        rejected = client.put(
+            "/admin/financial-configuration",
+            headers=headers,
+            json={
+                "groups": groups,
+                "items": [edited, *[item for item in items if item != before], invalid],
+            },
+        )
+        assert rejected.status_code == 400
+        unchanged = client.get("/admin/financial-configuration", headers=headers)
+        unchanged.raise_for_status()
+        assert unchanged.json() == original_config
+        unsupported_groups = [
+            {**entry, "label": "Unsupported rename"} if entry["key"] == group["key"] else entry
+            for entry in groups
+        ]
+        rejected_group = client.put(
+            "/admin/financial-configuration",
+            headers=headers,
+            json={"groups": unsupported_groups, "items": items},
+        )
+        assert rejected_group.status_code == 400
+        unchanged = client.get("/admin/financial-configuration", headers=headers)
+        unchanged.raise_for_status()
+        assert unchanged.json() == original_config
+        metric = next(
+            item
+            for item in items
+            if item["item_type"] == "metric" and item["rollup_type"] is not None
+        )
+        next_rollup = "recurring_cost" if metric["rollup_type"] != "recurring_cost" else "benefit"
+        metric_edit = [
+            {**item, "rollup_type": next_rollup} if item == metric else item for item in items
+        ]
+        try:
+            saved_rollup = client.put(
+                "/admin/financial-configuration",
+                headers=headers,
+                json={"groups": groups, "items": metric_edit},
+            )
+            saved_rollup.raise_for_status()
+            saved_metric = next(
+                item for item in saved_rollup.json()["items"] if item["id"] == metric["id"]
+            )
+            assert saved_metric["rollup_type"] == next_rollup
+            persisted_rollup = client.get("/admin/financial-configuration", headers=headers)
+            persisted_rollup.raise_for_status()
+            assert (
+                next(
+                    item for item in persisted_rollup.json()["items"] if item["id"] == metric["id"]
+                )["rollup_type"]
+                == next_rollup
+            )
+        finally:
+            restored_rollup = client.put(
+                "/admin/financial-configuration", headers=headers, json=original_config
+            )
+            restored_rollup.raise_for_status()
+            assert restored_rollup.json() == original_config
 
         try:
             updated_config = client.put(
@@ -1908,6 +2090,7 @@ def test_real_api_financial_configuration_category_reassignment_and_portfolio_ro
             )
             portfolio.raise_for_status()
             portfolio_data = portfolio.json()
+            _assert_decimal_period_variances(portfolio_data)
             category = next(
                 row for row in portfolio_data["cost_breakdown"] if row["key"] == category_key
             )
@@ -1967,13 +2150,9 @@ def test_real_api_financial_excel_export_import_roundtrip() -> None:
         initiatives = client.get("/initiatives", headers=headers)
         initiatives.raise_for_status()
         initiative_items = initiatives.json()["items"]
-        initiative_id = initiative_items[0]["id"]
-        for item in initiative_items:
-            candidate = client.get(f"/initiatives/{item['id']}/financials", headers=headers)
-            candidate.raise_for_status()
-            if not candidate.json()["locked"]:
-                initiative_id = item["id"]
-                break
+        initiative_id = next(
+            item["id"] for item in initiative_items if item.get("initiative_code") == "TRN-001"
+        )
 
         exported = client.get(
             f"/initiatives/{initiative_id}/financials/export.xlsx",
@@ -1984,10 +2163,13 @@ def test_real_api_financial_excel_export_import_roundtrip() -> None:
         with ZipFile(BytesIO(exported.content)) as zf:
             assert "xl/workbook.xml" in zf.namelist()
 
+        fixture_grid = _configured_financial_grid(client, initiative_id, headers).json()
+        category_key = fixture_grid["selections"]["cost_category_keys"][0]
         workbook, period, original_entry, cost_name = _patched_financial_workbook(
             exported.content,
             revenue_uplift_base="98765.4321",
             gm_uplift_actual="12345.6789",
+            category_key=category_key,
         )
         cost_line_id: str | None = None
 
@@ -1999,15 +2181,13 @@ def test_real_api_financial_excel_export_import_roundtrip() -> None:
             )
             imported.raise_for_status()
 
-            grid = client.get(f"/initiatives/{initiative_id}/financials", headers=headers)
+            grid = _configured_financial_grid(client, initiative_id, headers)
             grid.raise_for_status()
             assert grid.json()["locked"] is False
             matching = [
                 entry
-                for entry in grid.json()["entries"]
-                if entry["year"] == period["year"]
-                and entry["quarter"] == period["quarter"]
-                and entry["month"] == period["month"]
+                for entry in _financial_entries(grid.json())
+                if entry["year"] == period["year"] and entry["month"] == period["month"]
             ]
             assert matching
             assert Decimal(matching[0]["revenue_uplift_base"]) == Decimal("98765.4321")
@@ -2028,7 +2208,7 @@ def test_real_api_financial_excel_export_import_roundtrip() -> None:
             client.put(
                 f"/initiatives/{initiative_id}/financials",
                 headers=headers,
-                json={"entries": [original_entry], "cost_lines": []},
+                json=_financial_payload(grid.json(), [original_entry], []),
             )
             if cost_line_id:
                 client.delete(
@@ -2040,6 +2220,7 @@ def test_real_api_financial_excel_export_import_roundtrip() -> None:
 def _patched_financial_workbook(
     data: bytes,
     *,
+    category_key: str,
     revenue_uplift_base: str,
     gm_uplift_actual: str,
 ) -> tuple[bytes, dict[str, int | None], dict[str, str | int | None], str]:
@@ -2058,7 +2239,9 @@ def _patched_financial_workbook(
                 )
             elif item.filename == "xl/worksheets/sheet2.xml":
                 assert period is not None
-                content = _append_cost_line(content, period=period, cost_name=cost_name)
+                content = _append_cost_line(
+                    content, period=period, cost_name=cost_name, category_key=category_key
+                )
             zout.writestr(item, content)
     assert period is not None
     return output.getvalue(), period, original_entry, cost_name
@@ -2196,7 +2379,9 @@ def _patch_entries_sheet(
     return ET.tostring(root, encoding="utf-8", xml_declaration=True), period, original
 
 
-def _append_cost_line(data: bytes, *, period: dict[str, int | None], cost_name: str) -> bytes:
+def _append_cost_line(
+    data: bytes, *, period: dict[str, int | None], cost_name: str, category_key: str
+) -> bytes:
     ET.register_namespace("", SHEET_NS["main"])
     root = ET.fromstring(data)
     sheet_data = root.find("main:sheetData", SHEET_NS)
@@ -2205,6 +2390,7 @@ def _append_cost_line(data: bytes, *, period: dict[str, int | None], cost_name: 
     headers = _row_values(rows[0])
     values = {
         "name": cost_name,
+        "category_key": category_key,
         "year": str(period["year"]),
         "quarter": "" if period["quarter"] is None else str(period["quarter"]),
         "month": "" if period["month"] is None else str(period["month"]),

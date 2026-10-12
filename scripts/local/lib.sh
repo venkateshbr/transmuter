@@ -121,4 +121,5 @@ seed() {
   load_env
   log "Seeding deterministic sample data (idempotent)"
   (cd "$REPO_ROOT/apps/api" && uv run python scripts/seed_dev.py)
+  (cd "$REPO_ROOT/apps/api" && uv run python scripts/seed_local_platform_admin.py)
 }

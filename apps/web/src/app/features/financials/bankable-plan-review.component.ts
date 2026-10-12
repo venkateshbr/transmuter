@@ -285,6 +285,7 @@ import {
     </div>
   `,
   styles: [`
+    @reference "tailwindcss";
     :host { display: block; min-height: 100vh; }
     .badge {
       @apply inline-flex items-center border px-2.5 py-1 text-[10px] font-black uppercase tracking-widest;

@@ -27,6 +27,7 @@ run "web: tsc"          bash -c "cd '$WEB' && ./node_modules/.bin/tsc -p tsconfi
 run "web: build"        bash -c "cd '$WEB' && npm run build"
 run "e2e: real UI"      bash -c "cd '$WEB' && npm run e2e:real"
 run "e2e: permissions"  bash -c "cd '$WEB' && npm run e2e:permissions"
+run "e2e: visible user browser" bash -c "cd '$WEB' && ./node_modules/.bin/playwright test --config playwright.local-user.config.mjs"
 
 echo
 if [ ${#FAILED[@]} -eq 0 ]; then log "ALL CHECKS PASSED"; else

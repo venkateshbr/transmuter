@@ -32,8 +32,9 @@ from app.services.tenant_bootstrap import TenantBootstrapService  # noqa: E402
 
 # ── Constants ──────────────────────────────────────────────────────────────────
 
-ORG_NAME = "Ishirock"
-ORG_SLUG = "ishirock"
+ORG_NAME = os.environ.get("TRANSMUTER_SEED_ORG_NAME", "Ishirock")
+ORG_SLUG = os.environ.get("TRANSMUTER_SEED_ORG_SLUG", "ishirock")
+SEED_EMAIL_DOMAIN = f"{ORG_SLUG}.dev"
 RBAC_ROLES = (
     "transformation_office",
     "tenant_admin",
@@ -350,6 +351,7 @@ def seed_users(
         })
 
     for u in users_to_create:
+        u["email"] = str(u["email"]).replace("@ishirock.dev", f"@{SEED_EMAIL_DOMAIN}")
         # Check if platform user already exists
         existing_platform = (
             c.table("users").select("id").eq("tenant_id", org_id).eq("email", u["email"]).execute()
@@ -430,8 +432,8 @@ def seed_initiatives(
                 "Targeting 15% uplift in gross margin through improved pricing discipline"
                 " and strategic account expansion in Japan, Korea, and China."
             ),
-            "planned_start": d(-60),
-            "planned_end": d(180),
+            "planned_start": "2026-01-01",
+            "planned_end": "2026-12-31",
             "actual_start": d(-55),
         },
         {
@@ -455,8 +457,8 @@ def seed_initiatives(
                 "Expected to reduce finance headcount equivalent by 8 FTEs and"
                 " cut month-end close from 10 days to 3 days."
             ),
-            "planned_start": d(-90),
-            "planned_end": d(270),
+            "planned_start": "2026-01-01",
+            "planned_end": "2026-12-31",
             "actual_start": d(-85),
         },
         {

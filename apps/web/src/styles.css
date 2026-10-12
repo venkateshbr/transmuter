@@ -2,9 +2,16 @@
 @import 'handsontable/styles/handsontable.min.css';
 @import 'handsontable/styles/ht-theme-main.min.css';
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@config "../tailwind.config.js";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Preserve the established v3 base appearance during the dependency upgrade. */
+@layer base {
+  *, ::before, ::after { border-color: var(--color-gray-200, currentColor); }
+  button, [role="button"] { cursor: pointer; }
+  input::placeholder, textarea::placeholder { color: var(--color-gray-400); }
+}
 
 /* ── Design Tokens (Light Theme — A&M-inspired consulting system) ── */
 :root {

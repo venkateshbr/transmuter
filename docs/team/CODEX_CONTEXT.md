@@ -1,40 +1,21 @@
 # Codex Context - Transmuter
 
-Last updated: 2026-10-12
+Last updated: 2026-10-13
 
 This file captures durable working context for future Codex sessions. It supplements
 `AGENTS.md`, `docs/team/SDLC_PROTOCOL.md`, and `team/DESIGN_SYSTEM.md`; it does not
 replace them.
 
-## Verified review state — 2026-10-12
+## Verified review state — 2026-10-13
 
-- Governing baseline review: GitHub issue #600; evidence is
-  `docs/team/RELEASE_BASELINE_REVIEW_2026_10_12.md`.
-- Fetched main started at `357108c`; the review candidate is on
-  `chore/600-release-baseline-review`. Existing local Docker/seed/test changes
-  were preserved. CI repair #563 / PR #564 is integrated into the review branch.
-- Hostinger dev is healthy but still reports API image
-  `transmuter-api:hostinger-dev-74bc297` and web image
-  `transmuter-web:hostinger-dev-f2ce537`. These image names do not prove full
-  source provenance. The candidate application has not been deployed.
-- Production project `transmuter-hostinger` is **stopped**; public app and API
-  health URLs return 404. Earlier healthy/accepted production notes below are
-  historical evidence, not current availability. Do not restart/promote it
-  without the reviewed release readiness and explicit founder instruction.
-- Read-only Hostinger PostgreSQL audit confirms 78 production / 84 dev tables,
-  all with RLS enabled. Both schemas still permit tenant-wide initiative writes
-  through authenticated grants/policies. Local rollback-only seeded viewer
-  evidence confirms this bypass; security gate #602 remains unresolved.
-- Hostinger API access and one-off container deployment were verified with
-  temporary read-only schema audit jobs, then cleaned up. SSH auth and direct
-  external PostgreSQL access are unavailable from this machine. Successful
-  audit deployment does not establish candidate application deployment.
-- Release publication is gated by #602, remaining npm high dependency findings
-  under #563, real HTTP acceptance/compatibility #605, and application deployment provenance #505. Do not bypass audits
-  or describe the draft candidate as an accepted release.
-- Local acceptance is `scripts/local/test.sh`: isolated Supabase CLI stack,
-  complete migration replay, deterministic seed, real API/browser workflows.
-  Generated local env/credentials and scratch evidence remain ignored.
+- Governing baseline #600 / PR #606; evidence `docs/team/RELEASE_BASELINE_REVIEW_2026_10_12.md`.
+- Review branch `chore/600-release-baseline-review` preserves original work and integrates #563/#564. Final release is not tagged yet.
+- Fresh isolated `scripts/local/test.sh` passed: 84-table drift audit, 747 Python checks,18 real HTTP checks, TypeScript/build, broad workflows,nine roles and three native headed Chrome guide journeys25.5s.
+- Financial, frontend, dependency, RLS and schema-copy findings are fixed locally. Latest isolated clone restored84 tables with zero effective table-ACL differences and no source-schema function paths. Billing foreign-checkout isolation and encrypted temporary password storage are included in #609.
+- Development still requires exact-commit immutable Hostinger rollout and acceptance. Existing image names `hostinger-dev-74bc297` / `hostinger-dev-f2ce537` are historical source-name evidence only. Helpers under `infra/hostinger/*candidate-via-api.py` support API-only immutable build/provenance; never accept a Manager success alone.
+- Production `transmuter-hostinger` is stopped/public404. Do not restart/promote without reviewed readiness and explicit founder instruction. #604 tracks reconciliation.
+- Stripe test account also has an enabled Regivio webhook; checkout events are paused pending shared-sandbox confirmation/dedicated sandbox. Native opt-in billing suite is separate and unrun. Microsoft connected-provider acceptance remains externally pending.
+- Credentials/runtime env/test artifacts/graph output remain ignored. Local tests use only generated local Supabase keys, never remote dev/prod.
 
 ## Current Launch State
 

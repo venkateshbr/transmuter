@@ -132,6 +132,11 @@ production role merely because the subject has a dev role.
 | Data | `signup_intents`, `subscription_plans`, `tenant_subscriptions`, `organizations`, `users`, plus Stripe IDs and status metadata |
 | External | Stripe Checkout and webhook; Supabase Auth initial user; optional Resend messaging |
 
+Self-service signup collects and confirms the initial administrator password.
+After verified provisioning, that administrator signs in with the chosen
+password; this flow does not rely on a generated or mailed password. People
+invitations are a separate setup lifecycle.
+
 Pricing IDs are controlled in the platform console. Browser-supplied price IDs
 are never trusted. Checkout completion and webhooks converge on the same
 idempotent provisioning rules. A new tenant receives reporting defaults,

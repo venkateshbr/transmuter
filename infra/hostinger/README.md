@@ -236,3 +236,35 @@ CONFIRM_PROMOTE=1 ./infra/hostinger/promote-dev-to-prod.sh --schema path/to/chan
   remain at the bundle root as `docker-compose.yml`.
 - If any env value contains spaces or shell-special characters, quote it before
   the deploy script sources `infra/hostinger/.env`.
+
+## Exact-commit development baseline when SSH is unavailable (#505/#600)
+
+Use the Hostinger API helpers from the repository root. They require the reviewed,
+pushed full commit SHA; deploy/schema helpers require that SHA to equal origin/main.
+Credentials are read from the ignored environment and are never printed.
+
+```bash
+uv run --project apps/api --extra dev python infra/hostinger/build-candidate-via-api.py <full-main-sha>
+uv run --project apps/api --extra dev python infra/hostinger/offline-schema-via-api.py <full-main-sha> supabase/migrations/20261012000001_reconcile_workflow_and_rag_tables.sql supabase/migrations/20261012000002_enforce_operating_model_writes.sql
+uv run --project apps/api --extra dev python infra/hostinger/deploy-candidate-via-api.py <full-main-sha>
+```
+
+The latter two commands print plans by default. After review, pass `--apply` to
+schema application, then deployment. Schema application stops only development
+API/web/worker, stores a private custom-format schema/data dump with a verified
+catalogue/checksum on the VPS, and applies pinned SQL in one transaction. It leaves
+those services stopped until the compatible immutable application is deployed.
+Hermes, shared Auth, production and named volumes are preserved. Never automatically
+restart old application code after a database migration.
+
+Deployment records an ignored mode0600 snapshot of the saved project environment
+and compose, removes API/web/worker source-build directives, uses locally built
+unique image tags, and verifies the running image IDs, OCI source revision and
+health. Temporary Docker-socket jobs are removed on success/error/interruption.
+Use `--verify` for a fresh runtime provenance inspection. Public real API/browser
+acceptance is still required after provenance succeeds. Record the exact SHA,
+image IDs and backup checksum in GitHub #600 and the release manifest.
+
+A verified VPS dump catalogue is not a restore drill or an off-VPS backup. Before
+production promotion, rehearse restoration and preserve an off-VPS application
+backup; production promotion is a separate explicitly approved operation.

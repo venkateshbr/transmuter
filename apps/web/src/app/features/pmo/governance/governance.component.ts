@@ -181,6 +181,7 @@ import { ActivatedRoute } from '@angular/router';
     </div>
   `,
   styles: [`
+    @reference "tailwindcss";
     :host { display: block; min-height: 100vh; }
     .badge {
       @apply inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border;
