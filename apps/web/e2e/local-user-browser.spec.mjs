@@ -150,10 +150,29 @@ test('a transformation-office user follows the initiative and reporting workflow
   await page.screenshot({ path: '../../scratch/local-user-browser/financial-entry.png', fullPage: true });
 
   for (const route of ['/people', '/meetings', '/progress/roadmap', '/progress/action-items', '/financials', '/shared-costs', '/reports/control-tower', '/admin']) {
+    // Register before navigation so the screenshot certifies loaded real figures,
+    // rather than the page shell that renders before HttpClient completes.
+    const financialResponse = route === '/financials'
+      ? page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/portfolio/financials') && response.request().method() === 'GET')
+      : null;
     await page.goto(route);
     await expect(page).toHaveURL(new RegExp(`${route.replaceAll('/', '\\/')}$`));
     await expect(page.locator('main').first()).toBeVisible();
     await expect(page.locator('body')).not.toContainText('Cannot GET');
+    if (financialResponse) {
+      const response = await financialResponse;
+      expect(response.ok()).toBe(true);
+      const financials = await response.json();
+      expect(financials.periods.length).toBeGreaterThan(0);
+      const totalCosts = financials.summary.find(card => card.key === 'total_costs');
+      expect(totalCosts).toBeTruthy();
+      const displayedTotal = new Intl.NumberFormat('en-US', {
+        style: 'currency', currency: financials.reporting_currency, maximumFractionDigits: 0,
+      }).format(Number(totalCosts.plan));
+      await expect(page.getByTestId('portfolio-financials-load-error')).toHaveCount(0);
+      await expect(page.getByTestId('financial-position-widget')).toContainText(displayedTotal);
+      await expect(page.getByRole('button', { name: `Show initiatives for ${financials.periods[0].period}`, exact: true })).toBeVisible();
+    }
     await page.screenshot({ path: `../../scratch/local-user-browser/${route.slice(1).replaceAll('/', '-')}.png`, fullPage: true });
   }
   expect(errors, 'browser exceptions and API server errors').toEqual([]);
