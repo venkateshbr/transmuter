@@ -30,27 +30,7 @@ assert spec and spec.loader
 host = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(host)
 request = host.request
-
-
-def wait_action(response: object, timeout: int = 300) -> None:
-    if not isinstance(response, dict):
-        raise TypeError("Hostinger mutation did not return an action")
-    action = response.get("data", response)
-    action_id = action.get("id") if isinstance(action, dict) else None
-    if not str(action_id).isdigit():
-        raise RuntimeError("Hostinger mutation did not return a valid action ID")
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        status = request("GET", f"/actions/{action_id}")
-        if isinstance(status, dict):
-            status = status.get("data", status)
-        state = status.get("state") if isinstance(status, dict) else None
-        if state == "success":
-            return
-        if state in {"error", "failed"}:
-            raise RuntimeError(f"Hostinger action {action_id} failed")
-        time.sleep(5)
-    raise RuntimeError(f"Hostinger action {action_id} timed out")
+wait_action = host.wait_action
 
 
 def checked_commit(commit: str) -> str:
@@ -166,7 +146,11 @@ def temporary_job(
         submission = request(
             "POST",
             "/docker",
-            {"project_name": project, "content": content, "environment": environment},
+            {
+                "project_name": project,
+                "content": content,
+                "environment": environment or "TRANSMUTER_ACCEPTANCE_JOB=1\n",
+            },
         )
         wait_action(submission)
         deadline = time.monotonic() + timeout
