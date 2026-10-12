@@ -38,17 +38,72 @@ def hostinger_token() -> str:
 
 
 def request(method: str, path: str, payload: dict | None = None) -> object:
-    config = f'header = "Authorization: Bearer {hostinger_token()}"\nurl = "{BASE}{path}"\n'
+    config = (
+        f'header = "Authorization: Bearer {hostinger_token()}"\nurl = "{BASE}{path}"\n'
+    )
     with tempfile.NamedTemporaryFile(mode="w", suffix=".json") as body:
         args = ["curl", "-fsS", "--max-time", "30", "--config", "-", "-X", method]
+        # Retry transport/API read failures, including curl 56. Mutation
+        # responses are ambiguous after disconnects and must never be retried.
+        if method == "GET":
+            args += [
+                "--retry",
+                "3",
+                "--retry-all-errors",
+                "--retry-delay",
+                "2",
+                "--retry-max-time",
+                "90",
+            ]
         if payload is not None:
             json.dump(payload, body)
             body.flush()
-            args += ["-H", "Content-Type: application/json", "--data-binary", f"@{body.name}"]
-        result = subprocess.run(args, input=config, text=True, capture_output=True, check=False)
+            args += [
+                "-H",
+                "Content-Type: application/json",
+                "--data-binary",
+                f"@{body.name}",
+            ]
+        try:
+            result = subprocess.run(
+                args,
+                input=config,
+                text=True,
+                capture_output=True,
+                check=False,
+                timeout=125 if method == "GET" else 35,
+            )
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(
+                f"Hostinger {method} {path} exceeded its request time bound"
+            ) from None
     if result.returncode:
-        raise RuntimeError(f"Hostinger {method} {path} failed (curl {result.returncode})")
+        raise RuntimeError(
+            f"Hostinger {method} {path} failed (curl {result.returncode})"
+        )
     return json.loads(result.stdout) if result.stdout.strip() else None
+
+
+def wait_action(response: object, timeout: int = 300) -> None:
+    """Wait for a submitted Hostinger action; never resubmit its mutation."""
+    if not isinstance(response, dict):
+        raise TypeError("Hostinger mutation did not return an action")
+    action = response.get("data", response)
+    action_id = action.get("id") if isinstance(action, dict) else None
+    if not str(action_id).isdigit():
+        raise RuntimeError("Hostinger mutation did not return a valid action ID")
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        status = request("GET", f"/actions/{action_id}")
+        if isinstance(status, dict):
+            status = status.get("data", status)
+        state = status.get("state") if isinstance(status, dict) else None
+        if state == "success":
+            return
+        if state in {"error", "failed"}:
+            raise RuntimeError(f"Hostinger action {action_id} failed")
+        time.sleep(5)
+    raise RuntimeError(f"Hostinger action {action_id} timed out")
 
 
 def archive_url(commit: str) -> str:
@@ -87,7 +142,9 @@ def main() -> None:
     commit = sys.argv[1] if len(sys.argv) == 2 else ""
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
         raise SystemExit("Pass the complete SHA of the reviewed, pushed commit")
-    subprocess.run(["git", "cat-file", "-e", f"{commit}^{{commit}}"], cwd=ROOT, check=True)
+    subprocess.run(
+        ["git", "cat-file", "-e", f"{commit}^{{commit}}"], cwd=ROOT, check=True
+    )
     project = f"transmuter-dev-build-{commit[:12]}"
     marker = f"BASELINE_BUILD_READY:{commit}"
     content = f"""services:
@@ -115,12 +172,13 @@ def main() -> None:
         raise KeyboardInterrupt(f"Build interrupted by signal {signum}")
 
     previous_handlers = {
-        signum: signal.signal(signum, interrupted) for signum in (signal.SIGINT, signal.SIGTERM)
+        signum: signal.signal(signum, interrupted)
+        for signum in (signal.SIGINT, signal.SIGTERM)
     }
     # Even a failed POST can have created the project remotely. Always attempt
     # cleanup after submission; never retain a live Docker-socket builder.
     try:
-        request(
+        submission = request(
             "POST",
             "/docker",
             {
@@ -129,6 +187,7 @@ def main() -> None:
                 "environment": f"SOURCE_URL={archive_url(commit)}\n",
             },
         )
+        wait_action(submission)
         print(f"Hostinger accepted builder for reviewed commit {commit}", flush=True)
         deadline = time.monotonic() + 1800
         while time.monotonic() < deadline:
@@ -157,7 +216,7 @@ def main() -> None:
         try:
             for attempt in range(3):
                 try:
-                    request("DELETE", f"/docker/{project}/down")
+                    wait_action(request("DELETE", f"/docker/{project}/down"))
                     print(f"Temporary builder project removed: {project}", flush=True)
                     break
                 except Exception as exc:
