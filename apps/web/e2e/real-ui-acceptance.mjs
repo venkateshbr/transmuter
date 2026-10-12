@@ -62,6 +62,10 @@ async function connectToPage(wsUrl) {
       pending.delete(message.id);
       if (message.error) reject(new Error(message.error.message));
       else resolve(message.result);
+    } else if (message.method === 'Network.responseReceived') {
+      events.push({ method: message.method, params: {
+        response: { url: message.params.response.url, status: message.params.response.status },
+      } });
     } else if (message.method === 'Runtime.exceptionThrown' || message.method === 'Log.entryAdded') {
       events.push(message);
     }
@@ -188,6 +192,7 @@ async function main() {
     const page = await connectToPage(target.webSocketDebuggerUrl);
 
     await page.send('Page.enable');
+    await page.send('Network.enable');
     await page.send('Runtime.enable');
     await page.send('Log.enable');
     await page.send('Page.addScriptToEvaluateOnNewDocument', {
@@ -230,11 +235,11 @@ async function main() {
     await waitFor(
       () => evalJs(page, `
         [
-          'dashboard-my-actions',
-          'dashboard-kpi-pulse',
-          'dashboard-value-bridge',
+          // Layout-driven dashboard (value bridge is an optional widget; its API payload is asserted below).
+          'dashboard-layout-my-work',
+          'dashboard-layout-kpi-pulse',
           'dashboard-risk-heatmap',
-          'dashboard-recent-activity',
+          'dashboard-layout-recent-activity',
           'dashboard-filter-business-unit',
           'dashboard-filter-workstream',
           'dashboard-filter-priority',
@@ -290,11 +295,17 @@ async function main() {
       })()
     `);
 
-    const clickDashboardTarget = async testId => {
+    // Accepts a data-testid, or a raw CSS selector when it contains a non-id character like [ or space.
+    const clickDashboardTarget = async target => {
+      const selector = /[\[\s]/.test(target) ? target : `[data-testid="${target}"]`;
+      await waitFor(
+        () => evalJs(page, `!!document.querySelector(${JSON.stringify(selector)})`),
+        `dashboard target ${target}`,
+      );
       await evalJs(page, `
         (() => {
-          const el = document.querySelector(${JSON.stringify(`[data-testid="${testId}"]`)});
-          if (!el) throw new Error('Missing dashboard target: ' + ${JSON.stringify(testId)});
+          const el = document.querySelector(${JSON.stringify(selector)});
+          if (!el) throw new Error('Missing dashboard target: ' + ${JSON.stringify(target)});
           el.click();
           return true;
         })()
@@ -304,20 +315,13 @@ async function main() {
     const navigateToDashboard = async label => {
       await page.send('Page.navigate', { url: `${uiBaseUrl}/dashboard` });
       await waitFor(
-        () => evalJs(page, "location.pathname === '/dashboard' && !!document.querySelector('[data-testid=\"dashboard-total-initiatives\"]')"),
+        () => evalJs(page, "location.pathname === '/dashboard' && !!document.querySelector('[data-testid=\"dashboard-needs-attention\"]')"),
         label,
         30_000,
       );
     };
 
-    await clickDashboardTarget('dashboard-total-initiatives');
-    await waitFor(
-      () => evalJs(page, "location.pathname === '/initiatives/pipeline'"),
-      'dashboard total initiatives drill-down',
-    );
-    await navigateToDashboard('dashboard reload');
-
-    await clickDashboardTarget('dashboard-at-risk');
+    await clickDashboardTarget('[data-testid="dashboard-needs-attention"] a[href*="rag_status=red"]');
     await waitFor(
       () => evalJs(page, "location.pathname === '/initiatives/pipeline' && new URLSearchParams(location.search).get('rag_status') === 'red'"),
       'dashboard at-risk drill-down',
@@ -329,23 +333,16 @@ async function main() {
     );
     await navigateToDashboard('dashboard reload after risk');
 
-    await clickDashboardTarget('dashboard-pending-approvals');
+    await clickDashboardTarget('[data-testid="dashboard-needs-attention"] a[href*="status=pending"]');
     await waitFor(
       () => evalJs(page, "location.pathname === '/pmo/governance' && new URLSearchParams(location.search).get('status') === 'pending'"),
       'dashboard pending approvals drill-down',
     );
     await navigateToDashboard('dashboard reload after governance');
 
-    await clickDashboardTarget('dashboard-rag-green');
+    await clickDashboardTarget('dashboard-stage-identified');
     await waitFor(
-      () => evalJs(page, "location.pathname === '/initiatives/pipeline' && new URLSearchParams(location.search).get('rag_status') === 'green'"),
-      'dashboard rag segment drill-down',
-    );
-    await navigateToDashboard('dashboard reload after rag');
-
-    await clickDashboardTarget('dashboard-stage-scoping');
-    await waitFor(
-      () => evalJs(page, "location.pathname === '/initiatives/pipeline' && new URLSearchParams(location.search).get('stage') === 'scoping'"),
+      () => evalJs(page, "location.pathname === '/initiatives/pipeline' && new URLSearchParams(location.search).get('stage') === 'identified'"),
       'dashboard stage bar drill-down',
     );
     await navigateToDashboard('dashboard reload after stage');
@@ -461,8 +458,18 @@ async function main() {
           return true;
         })()
       `);
+      // Cost categories live under the Taxonomy sub-tab of Financial Configuration.
+      await evalJs(page, `
+        (() => {
+          const tab = [...document.querySelectorAll('[role="tab"], button')]
+            .find(node => node.textContent.trim().toLowerCase() === 'taxonomy');
+          if (!tab) throw new Error('Missing Taxonomy sub-tab');
+          tab.click();
+          return true;
+        })()
+      `);
       await waitFor(
-        () => evalJs(page, "document.body.innerText.includes('Cost Categories') && !!document.querySelector('button[aria-label=\"Add cost category\"]')"),
+        () => evalJs(page, "!!document.querySelector('button[aria-label=\"Add cost category\"]')"),
         'admin cost category configuration',
         45_000,
       );
@@ -1306,7 +1313,8 @@ async function main() {
       assert(upstreamMilestone && downstreamMilestone, 'Milestones were not persisted');
       await api(`/milestones/${downstreamMilestone.id}`, {
         method: 'PUT',
-        body: JSON.stringify({ planned_end: '2026-08-15' }),
+        // Explicit start: UI-created milestones default to today, which can be after the fixed end date.
+        body: JSON.stringify({ planned_start: '2026-06-01', planned_end: '2026-08-15' }),
       });
       await evalJs(page, `
         (() => {
@@ -1493,8 +1501,8 @@ async function main() {
               return !!modal
                 && text.includes(${JSON.stringify(downstreamMilestoneName)})
                 && text.includes(${JSON.stringify(crossUpstreamMilestone.name)})
-                && text.includes('Upstream dependencies')
-                && text.includes('Downstream dependents')
+                && normalizedText.includes('upstream dependencies')
+                && normalizedText.includes('downstream dependents')
                 && normalizedText.includes('finish to start')
                 && normalizedText.includes('+2 days');
             })()
@@ -1620,7 +1628,13 @@ async function main() {
 
       await page.send('Page.navigate', { url: `${uiBaseUrl}/initiatives/new` });
       await waitFor(() => evalJs(page, "document.body.innerText.includes('Upload Excel Template')"), 'initiative upload chooser');
-      await clickVisibleText(page, 'Upload Excel Template');
+      await evalJs(page, `
+        (() => {
+          const button = document.querySelector('button[aria-label="Choose Excel upload"]');
+          if (!button) throw new Error('Missing Excel upload chooser button');
+          button.click();
+        })()
+      `);
       await waitFor(() => evalJs(page, "document.querySelector('input[type=file][accept*=xlsx]') !== null"), 'initiative upload input');
 
       const initiativeWorkbook = await requestBytes(
@@ -1754,12 +1768,29 @@ async function main() {
       }, 'initiative link persistence');
       linkId = meeting.initiatives[0].id;
 
-      await clickText(page, 'Start Session');
-      await waitFor(() => evalJs(page, "document.body.innerText.includes('Choose the review date to start or resume.')"), 'start session dialog');
+      await waitFor(
+        () => evalJs(page, '!!document.querySelector(\'button[aria-label="Start next scheduled session"]\')'),
+        'start next scheduled session action',
+      );
+      await evalJs(page, 'document.querySelector(\'button[aria-label="Start next scheduled session"]\').click()');
+      await waitFor(
+        () => evalJs(page, "document.body.innerText.includes('Start the next occurrence from this series schedule.') && !!document.querySelector('button[aria-label=\"Close start session dialog\"]')"),
+        'scheduled start session dialog',
+      );
+      meeting = await api(`/meetings/${meetingId}`);
+      const browserToday = await evalJs(page, `(() => {
+        const now = new Date();
+        now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+        return now.toISOString().slice(0, 10);
+      })()`);
+      const scheduledSessions = meeting.sessions_window?.items || meeting.sessions || [];
+      const expectedSessionDate = scheduledSessions.find(item => item.session_date >= browserToday)?.session_date
+        || scheduledSessions[scheduledSessions.length - 1]?.session_date
+        || browserToday;
       await evalJs(page, `
         (() => {
-          const form = document.querySelector('input[name="session_date"]')?.closest('form');
-          const button = form ? [...form.querySelectorAll('button')].find(node => node.textContent.trim() === 'Start') : null;
+          const form = document.querySelector('button[aria-label="Close start session dialog"]')?.closest('form');
+          const button = form?.querySelector('button[type="submit"]');
           if (!button) throw new Error('Missing start session submit button');
           button.click();
           return true;
@@ -1767,6 +1798,9 @@ async function main() {
       `);
       await waitFor(() => evalJs(page, "location.pathname.startsWith('/meetings/sessions/')"), 'live session');
       sessionId = await evalJs(page, "location.pathname.split('/').pop()");
+      const startedSession = await api(`/meetings/sessions/${sessionId}`);
+      assert(startedSession.meeting_id === meetingId, 'Started session belongs to a different meeting');
+      assert(startedSession.session_date === expectedSessionDate, 'Started session does not match the next scheduled occurrence');
       await waitFor(
         () => evalJs(page, `document.querySelector('textarea[placeholder^="Capture meeting minutes"]') !== null`),
         'session notes field',
@@ -1778,7 +1812,7 @@ async function main() {
       }, 'autosaved notes', 20_000);
 
       await setField(page, 'textarea[placeholder^="Capture a new action item"]', actionText);
-      await evalJs(page, `document.querySelector('button[aria-label="Add action item"]').click()`);
+      await evalJs(page, `document.querySelector('button[aria-label="Add action"]').click()`);
       await waitFor(() => evalJs(page, `document.body.innerText.includes(${JSON.stringify(actionText)})`), 'new action item');
       let actions = await api('/action-items');
       let action = actions.items.find(item => item.description === actionText);
@@ -2190,6 +2224,10 @@ async function main() {
         nodeId: inputNode.nodeId,
         files: [workbookPath],
       });
+      const importResponseCount = page.events.filter(event =>
+        event.method === 'Network.responseReceived'
+        && event.params.response.url.endsWith(`/initiatives/${financialInitiativeId}/financials/import.xlsx`)
+      ).length;
       await evalJs(page, `
         (() => {
           const input = document.querySelector('input[type=file][accept*=".xlsx"]');
@@ -2197,6 +2235,15 @@ async function main() {
           return true;
         })()
       `);
+      const importResponse = await waitFor(() => {
+        const responses = page.events.filter(event =>
+          event.method === 'Network.responseReceived'
+          && event.params.response.url.endsWith(`/initiatives/${financialInitiativeId}/financials/import.xlsx`)
+        );
+        return responses.length > importResponseCount ? responses.at(-1).params.response : null;
+      }, 'real financial workbook import API response', 20_000);
+      assert(importResponse.status >= 200 && importResponse.status < 300,
+        `Financial workbook import failed with HTTP ${importResponse.status}`);
       await waitFor(
         () => evalJs(page, "!globalThis.__transmuterFinancials.component.importing()"),
         'financial workbook import completion',

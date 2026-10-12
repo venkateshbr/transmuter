@@ -78,7 +78,10 @@ def test_real_financial_routes_cover_grid_costs_assumptions_and_rollups() -> Non
 
     grid = client.get(f"/initiatives/{initiative_id}/financials", headers=headers)
     grid.raise_for_status()
-    entry = grid.json()["entries"][0]
+    grid_body = grid.json()
+    # The clean financial model returns `values` (monthly metric values); older shape used `entries`.
+    entry = dict((grid_body.get("entries") or grid_body["values"])[0])
+    entry["quarter"] = entry.get("quarter") or ((int(entry["month"]) - 1) // 3 + 1)
 
     selections = client.get(f"/initiatives/{initiative_id}/financials/selections", headers=headers)
     selections.raise_for_status()

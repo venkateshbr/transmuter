@@ -210,8 +210,24 @@ Deleting an unused installed default is permanent for that tenant: bootstrap
 does not install it again. If Finance later recreates the same key, it is a new
 tenant-created definition and historical data is not restored.
 
-For the field-by-field workflow and dependency examples, see the historical
-deep reference [Admin Financial Configuration User Guide](admin-financial-configuration-user-guide.md#56-hide-discard-or-permanently-delete-a-metric).
+To delete a saved metric:
+
+1. Open **Admin → Financial Configuration → Metrics & formulas** and select the metric.
+2. Choose **Delete metric** and review the dependency ledger, including inactive
+   or archived initiative records, formulas, bridge rows, and historical allocations.
+3. Follow each named record to resolve its dependency, or choose **Hide instead**
+   when its history should remain. Hiding a dependency does not remove its reference.
+4. When deletion is allowed, review any disclosed tenant annual-baseline cleanup.
+5. Type the immutable metric key exactly and choose **Permanently delete**.
+6. Reload and search the catalog to confirm the definition remains absent.
+
+Worked example: ACME's `warehouse_hours_saved` metric cannot be deleted while
+**Warehouse Productivity Value** references it in the formula
+`warehouse_hours_saved * margin_per_hour`. Edit or delete that dependent formula
+first, then repeat the dependency check. If the dialog discloses a FY2028 tenant
+baseline, confirm that its removal is intended before typing
+`warehouse_hours_saved`. Metrics belonging to another tenant are unaffected;
+a blocked or failed deletion has no partial effect.
 
 ## 5. Dashboard administration
 

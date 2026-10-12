@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
 from uuid import uuid4
@@ -21,6 +22,7 @@ from pydantic_ai.providers.openai import OpenAIProvider
 
 from app.core.config import settings
 from app.core.observability import record_agent_run, start_agent_timer
+from app.core.pii import mask_pii
 from app.domain.initiative_intake import (
     InitiativeDraft,
     InitiativeFieldExtractionResult,
@@ -125,12 +127,13 @@ def _get_langfuse() -> Langfuse | None:
 
 async def generate_intake_suggestions(
     request: InitiativeIntakeRequest,
+    known_names: Sequence[str] | None = (),
 ) -> InitiativeIntakeSuggestions:
     """Generate non-financial planning suggestions, falling back deterministically."""
     started_at = start_agent_timer()
     trace_id = _trace_id()
-    prompt = _masked_prompt(request)
-    if settings.ai_enabled and settings.openrouter_api_key:
+    prompt = mask_pii(_masked_prompt(request), known_names or ())
+    if known_names is not None and settings.ai_enabled and settings.openrouter_api_key:
         try:
             langfuse = _get_langfuse()
             if langfuse:
@@ -150,7 +153,7 @@ async def generate_intake_suggestions(
                     _strip_financial_suggestions(suggestions)
                     suggestions.agent_status = "generated"
                     langfuse.update_current_span(
-                        output=suggestions.model_dump(mode="json"),
+                        output=mask_pii(suggestions.model_dump(mode="json"), known_names or ()),
                     )
                     langfuse.flush()
                     record_agent_run("initiative_intake", "unscoped", "generated", started_at)
@@ -174,14 +177,15 @@ async def generate_intake_suggestions(
 
 async def generate_initiative_narrative(
     request: InitiativeIntakeRequest,
+    known_names: Sequence[str] | None = (),
 ) -> InitiativeFieldExtractionResult:
     """Draft editable narrative fields from the basic initiative intake."""
     started_at = start_agent_timer()
     trace_id = _trace_id()
-    prompt = _masked_narrative_prompt(request)
+    prompt = mask_pii(_masked_narrative_prompt(request), known_names or ())
     input_tokens = _estimate_tokens(prompt)
     fallback = deterministic_initiative_narrative(request, trace_id=trace_id)
-    if settings.ai_enabled and settings.openrouter_api_key:
+    if known_names is not None and settings.ai_enabled and settings.openrouter_api_key:
         try:
             langfuse = _get_langfuse()
             if langfuse:
@@ -208,7 +212,9 @@ async def generate_initiative_narrative(
                         output_tokens=_estimate_tokens(draft.model_dump_json(exclude_none=True)),
                         draft=draft,
                     )
-                    langfuse.update_current_span(output=response.model_dump(mode="json"))
+                    langfuse.update_current_span(
+                        output=mask_pii(response.model_dump(mode="json"), known_names or ())
+                    )
                     langfuse.flush()
                     record_agent_run("initiative_narrative", "unscoped", "generated", started_at)
                     return response
@@ -234,13 +240,16 @@ async def generate_initiative_narrative(
     return fallback
 
 
-async def extract_initiative_fields(text: str) -> InitiativeFieldExtractionResult:
+async def extract_initiative_fields(
+    text: str,
+    known_names: Sequence[str] | None = (),
+) -> InitiativeFieldExtractionResult:
     """Extract a structured initiative draft from raw text with safe fallback."""
     trace_id = _trace_id()
-    prompt = _masked_free_text(text)
+    prompt = mask_pii(text, known_names or ())
     input_tokens = _estimate_tokens(prompt)
     fallback = deterministic_field_extraction(prompt, trace_id=trace_id)
-    if settings.ai_enabled and settings.openrouter_api_key:
+    if known_names is not None and settings.ai_enabled and settings.openrouter_api_key:
         try:
             langfuse = _get_langfuse()
             if langfuse:
@@ -265,7 +274,7 @@ async def extract_initiative_fields(text: str) -> InitiativeFieldExtractionResul
                     _fill_missing_draft_fields(extracted.draft, fallback.draft)
                     extracted.agent_status = "generated"
                     langfuse.update_current_span(
-                        output=extracted.model_dump(mode="json"),
+                        output=mask_pii(extracted.model_dump(mode="json"), known_names or ()),
                         metadata={
                             "input_tokens": extracted.input_tokens,
                             "output_tokens": extracted.output_tokens,
@@ -848,15 +857,7 @@ def _field_prompt(masked_text: str) -> str:
 
 
 def _masked_free_text(text: str) -> str:
-    masked = re.sub(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", "[masked_email]", text)
-    return re.sub(r"\+?\d[\d\s().-]{7,}\d", _mask_phone_like_value, masked)
-
-
-def _mask_phone_like_value(match: re.Match[str]) -> str:
-    value = match.group(0)
-    if re.fullmatch(r"20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])", value):
-        return value
-    return "[masked_phone]"
+    return mask_pii(text)
 
 
 def _collapse(text: str) -> str:

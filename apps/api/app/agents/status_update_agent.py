@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
 from uuid import uuid4
 
 from langfuse.types import TraceContext
@@ -13,6 +14,7 @@ from pydantic_ai.providers.openai import OpenAIProvider
 
 from app.agents.initiative_intake_agent import _get_langfuse
 from app.core.config import settings
+from app.core.pii import mask_pii
 from app.domain.initiative_context import InitiativeContextPullResult
 from app.domain.status_updates import StatusUpdateDraftSuggestion
 
@@ -42,14 +44,17 @@ def _get_status_update_agent() -> Agent[None, StatusUpdateDraftSuggestion]:
     return status_update_agent
 
 
-async def draft_status_update(context: InitiativeContextPullResult) -> StatusUpdateDraftSuggestion:
+async def draft_status_update(
+    context: InitiativeContextPullResult,
+    known_names: Sequence[str] | None = (),
+) -> StatusUpdateDraftSuggestion:
     """Draft a status update from supplied initiative context, using AI when configured."""
     trace_id = _trace_id()
-    fallback = deterministic_status_update(context, trace_id=trace_id)
+    fallback = deterministic_status_update(context, trace_id=trace_id, known_names=known_names)
 
-    if settings.ai_enabled and settings.openrouter_api_key:
+    if known_names is not None and settings.ai_enabled and settings.openrouter_api_key:
         try:
-            prompt = _prompt(context)
+            prompt = _prompt(context, known_names or ())
             langfuse = _get_langfuse()
             if langfuse:
                 with langfuse.start_as_current_observation(
@@ -60,7 +65,7 @@ async def draft_status_update(context: InitiativeContextPullResult) -> StatusUpd
                         "initiative_id": context.initiative_id,
                         "period_start": context.period_start,
                         "period_end": context.period_end,
-                        "sources": context.sources,
+                        "sources": mask_pii(context.sources, known_names or ()),
                     },
                     metadata={"source": "status_update_generation"},
                     model=settings.default_model,
@@ -71,7 +76,9 @@ async def draft_status_update(context: InitiativeContextPullResult) -> StatusUpd
                     )
                     generated = _with_trace(result.output, trace_id, langfuse)
                     generated.agent_status = "generated"
-                    langfuse.update_current_span(output=generated.model_dump(mode="json"))
+                    langfuse.update_current_span(
+                        output=mask_pii(generated.model_dump(mode="json"), known_names or ())
+                    )
                     langfuse.flush()
                     return generated
 
@@ -92,6 +99,7 @@ def deterministic_status_update(
     context: InitiativeContextPullResult,
     *,
     trace_id: str | None = None,
+    known_names: Sequence[str] | None = (),
 ) -> StatusUpdateDraftSuggestion:
     """Build a deterministic status update only from supplied initiative context."""
     resolved_trace_id = trace_id or _trace_id()
@@ -124,14 +132,14 @@ def deterministic_status_update(
         confidence=_confidence(context),
         sources=context.sources,
     )
-    return _trace_status_update(context, result)
+    return _trace_status_update(context, result, known_names)
 
 
-def _prompt(context: InitiativeContextPullResult) -> str:
+def _prompt(context: InitiativeContextPullResult, known_names: Sequence[str] = ()) -> str:
     return (
         "Draft an initiative status update from this context. "
         "Use only these facts and return a StatusUpdateDraftSuggestion JSON object.\n\n"
-        f"{context.model_dump_json()}"
+        f"{mask_pii(context.model_dump_json(), known_names)}"
     )
 
 
@@ -222,7 +230,10 @@ def _trace_id() -> str:
 def _trace_status_update(
     context: InitiativeContextPullResult,
     result: StatusUpdateDraftSuggestion,
+    known_names: Sequence[str] | None = (),
 ) -> StatusUpdateDraftSuggestion:
+    if known_names is None:
+        return result
     langfuse = _get_langfuse()
     if not langfuse or not result.trace_id:
         return result
@@ -235,13 +246,15 @@ def _trace_status_update(
                 "initiative_id": context.initiative_id,
                 "period_start": context.period_start,
                 "period_end": context.period_end,
-                "sources": context.sources,
+                "sources": mask_pii(context.sources, known_names or ()),
             },
             metadata={"source": "status_update_generation"},
             model=settings.default_model,
         ):
             result.trace_url = langfuse.get_trace_url(trace_id=result.trace_id)
-            langfuse.update_current_span(output=result.model_dump(mode="json"))
+            langfuse.update_current_span(
+                output=mask_pii(result.model_dump(mode="json"), known_names or ())
+            )
         langfuse.flush()
     except Exception:
         result.trace_url = None
