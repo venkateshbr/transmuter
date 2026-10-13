@@ -100,6 +100,6 @@ separate verified phases, not a single uninterrupted portal test.
 Public development acceptance is separately gated on the exact deployed commit
 by `.github/workflows/real-development-acceptance.yml`; final successful run and
 source links are recorded in [#600](https://github.com/venkateshbr/transmuter/issues/600)
-and [the baseline release](https://github.com/venkateshbr/transmuter/releases/tag/v1.4.1).
+and [the baseline release](https://github.com/venkateshbr/transmuter/releases/tag/v1.4.2).
 The four-guide platform administrator journey remains mandatory locally; public
 platform-guide verification requires its own platform-admin fixture.

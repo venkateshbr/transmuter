@@ -53,7 +53,7 @@ Final #615 provider verification used one additional owned paid checkout and ord
 
 Microsoft organizer consent, invites and transcripts remain disconnected/external under #220/#389/#390/#536. BYOA is deferred feature #546. Separate imported 21-workbook acceptance requires its own fixture and is not counted in this deterministic seed scenario. Production availability reconciliation remains #604. Duplicate/short migration versions still prevent canonical Supabase CLI migration-history replay; the local runner applies complete SQL files in filename order.
 
-Publication uses the exact-source CI, immutable deployment and real public browser/API acceptance gates. The authoritative final tag SHA, successful workflow links and image digests are published in [v1.4.1](https://github.com/venkateshbr/transmuter/releases/tag/v1.4.1) and the governing #600 evidence.
+Publication uses the exact-source CI, immutable deployment and real public browser/API acceptance gates. The authoritative final tag SHA, successful workflow links and image digests are published in [v1.4.2](https://github.com/venkateshbr/transmuter/releases/tag/v1.4.2) and the governing #600 evidence.
 
 Development callback configuration was verified after #615 deployed: the fixed
 `https://transmuter-dev.ishirock.tech/api/billing/webhook` test endpoint handles
