@@ -12,7 +12,7 @@ status.
 - Fresh local acceptance passed:84 tables/zero drift,747 Python,18 real HTTP,broad UI,nine roles,three headed native Chrome journeys25.5s. Financial, dependency, schema-copy and role authorization fixes included. Additional billing isolation/encrypted credential checks passed.
 - Development immutable rollout, exact main SHA and public acceptance are pending; record verified image IDs/revisions and backup checksum after execution.
 - Production remains stopped; no promotion is authorized by this entry. Tag is not created yet.
-- Stripe checkout is conditional on sandbox ownership; Microsoft connected-provider acceptance remains external. These are not described as passed.
+- Real local headed Stripe sandbox checkout, chosen-password login, signed webhook delivery and exact-slug deletion passed; owned provider assets and pending tenant were cleaned. Microsoft connected-provider acceptance remains external; Resend delivery is not claimed.
 
 ## Process
 

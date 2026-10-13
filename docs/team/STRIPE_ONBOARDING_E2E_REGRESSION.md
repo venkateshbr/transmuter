@@ -9,9 +9,10 @@ Purpose: reusable launch-regression scenario for the complete multi-tenant SaaS 
 The core local acceptance does not certify Stripe checkout. The opt-in native
 headed Chrome suite is `apps/web/e2e/local-signup-sandbox.spec.mjs`, with its
 separate `playwright.local-signup-sandbox.config.mjs`. It uses localhost, hosted
-Stripe test checkout and a verified local webhook listener. It remains pending
-until sandbox configuration and the shared-account webhook ownership checks are
-complete. Run it only after the operator confirms the isolated sandbox is ready:
+Stripe test checkout and a verified local webhook listener. The corrected full
+checkout journey passed on 2026-10-13 in 21.4 seconds after the operator verified
+sandbox configuration and shared-account webhook ownership. Run it only after
+the operator confirms the isolated sandbox is ready:
 
 ```bash
 cd apps/web
@@ -22,6 +23,35 @@ The production-hostname scenario below is a separate historical remote regressio
 procedure. Executing it requires an explicitly authorized remote test and verified
 Stripe sandbox routing; passing the local suite does not certify production.
 Never use live Stripe credentials or change other applications' webhook endpoints.
+
+## Observed local sandbox evidence
+
+The full native headed Chrome test passed without password resets, token
+injection or mocked provider responses. It verified a `cs_test_` hosted session
+and visible sandbox badge before test-card entry, paid checkout, verified
+`login_ready`/provisioned completion, login with the signup-chosen password,
+loaded dashboard, exact-slug platform UI tenant deletion and denied login in a
+fresh browser context. The operator also observed successful signed checkout
+webhook delivery to the local listener/API.
+
+Evidence: ignored `scratch/local-signup-sandbox-final.log` (one complete checkout
+journey passed in 21.4 seconds; cleanup-only test intentionally skipped), plus
+`scratch/local-signup-sandbox/` safe ready/dashboard/deletion screenshots and
+per-run provider identifiers. Earlier interrupted attempts are not the final
+acceptance run. Cleanup-only mode subsequently checks all owned test-session
+artifacts and removes only exact matching local workspace slugs:
+
+```bash
+cd apps/web
+TRANSMUTER_LOCAL_STRIPE_SANDBOX=1 TRANSMUTER_LOCAL_SANDBOX_CLEANUP_ONLY=1 node node_modules/@playwright/test/cli.js test --config playwright.local-signup-sandbox.config.mjs
+```
+
+Provider subscription/customer cleanup is an operator action separate from local
+tenant deletion. The provider IDs remain in ignored per-run files until that
+cleanup is verified. This result certifies the isolated local sandbox flow;
+Hostinger dev deployment/image provenance and public-hostname acceptance remain
+pending separate deployment evidence. Microsoft connected success is not tested
+by this Stripe procedure.
 
 ## Scope
 
