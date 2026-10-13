@@ -360,3 +360,29 @@ After the browser run, the operator must cancel only the recorded test
 subscription and verify cleanup in Stripe. Preserve other applications' webhook
 endpoints and sandbox records. In a shared Stripe account, unrelated events must
 not provision tenants in this Transmuter environment.
+
+## Final ownership and portal lifecycle evidence — #615
+
+New signup intents stamp server-owned application origin and database schema.
+Checkout and subscription callbacks reject copied or unbound intents before
+writes; lifecycle updates also require the exact provider pair and canonical
+intent/checkout pointers. Legacy records without provenance require explicit
+reconciliation under #617; a caller-supplied redirect is not ownership proof.
+
+The final code passed31 signed live-API/seeded-DB contract cases and actual hosted
+Stripe checkout/login. Native portal cancellation followed the configured policy:
+period-end cancellation, with the actual signed update persisted locally. Immediate
+owned cancellation for cleanup reached the real API as canceled with identities
+unchanged; exact-slug browser deletion and fresh-login denial passed in 4.4 seconds. These
+phases are separately verified. The shared portal displayed Aethos ERP merchant
+branding; #617 tracks merchant-specific readiness without changing global settings.
+No Resend delivery or live production payment is claimed.
+
+Development callback configuration was verified after #615 deployed: the fixed
+`https://transmuter-dev.ishirock.tech/api/billing/webhook` test endpoint handles
+checkout completion and subscription updated/deleted. A real owned Stripe event
+was resent specifically to it; public Nginx recorded HTTP200, billing/intent
+hashes and organization inventory remained unchanged. Other app endpoints were
+verified unchanged. Endpoint credentials remain private. Evidence:
+`scratch/dev-stripe-public-delivery-evidence.json`,
+`scratch/dev-stripe-webhook-setup.log`; governing #600/#615.

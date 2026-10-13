@@ -81,6 +81,25 @@ from local tenant deletion; identifiers remain in ignored per-run files.
 See the [Stripe regression runbook](../team/STRIPE_ONBOARDING_E2E_REGRESSION.md).
 
 This is local sandbox acceptance. Hostinger development image/deployment and
-public-hostname workflows still require separate deployment evidence. Live
+public-hostname workflows use the separate exact-source release acceptance gate. Live
 production billing, Resend email delivery and Microsoft connected workflows
 are not certified.
+
+## Final billing isolation and deployment record
+
+The final billing code passed a fresh canonical local run:747 Python checks,18real
+HTTP checks,84 tables/zero drift, nine roles and3 headed native browser journeys
+in 19.6 seconds. Additional31 signed requests against the running API/isolated seeded DB
+verified positive lifecycle changes and rejection of mismatched or copied ownership.
+Actual hosted Stripe checkout and normal login were repeated; native portal
+cancellation scheduled period-end cancellation and the signed event persisted it.
+Immediate owned provider cleanup then reached the real API as canceled, preserving
+identity. Exact-slug browser deletion and fresh login denial passed in 4.4 seconds. These are
+separate verified phases, not a single uninterrupted portal test.
+
+Public development acceptance is separately gated on the exact deployed commit
+by `.github/workflows/real-development-acceptance.yml`; final successful run and
+source links are recorded in [#600](https://github.com/venkateshbr/transmuter/issues/600)
+and [the baseline release](https://github.com/venkateshbr/transmuter/releases/tag/v1.4.1).
+The four-guide platform administrator journey remains mandatory locally; public
+platform-guide verification requires its own platform-admin fixture.
