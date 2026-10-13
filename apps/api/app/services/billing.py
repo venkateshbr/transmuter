@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException, status
@@ -404,6 +405,8 @@ class BillingProvisioningService:
                     "metadata": {
                         "subscription_plan_id": plan_record["id"],
                         "initial_password_encrypted": encrypted_password,
+                        "application_origin": settings.app_public_url.rstrip("/"),
+                        "application_schema": get_supabase_schema(),
                     },
                     "updated_at": now,
                 }
@@ -454,7 +457,7 @@ class BillingProvisioningService:
         intent = self._get_signup_intent(signup_intent_id) if signup_intent_id else None
         # Stripe accounts can deliver events from other apps and environments.
         # Provider metadata cannot substitute for this schema's local intent.
-        if not intent:
+        if not intent or not self._signup_intent_matches_environment(intent):
             return {"provisioning_status": "signup_intent_not_matched"}
         if not session.get("id") or session["id"] != intent.get("stripe_checkout_session_id"):
             return {"provisioning_status": "checkout_session_not_matched"}
@@ -519,30 +522,58 @@ class BillingProvisioningService:
     def sync_subscription_event(self, subscription: dict[str, Any]) -> dict[str, Any]:
         subscription_id = str(subscription.get("id") or "")
         customer_id = str(subscription.get("customer") or "")
-        if not subscription_id and not customer_id:
-            return {"provisioning_status": "ignored"}
-
-        query = self._client.table("tenant_subscriptions").select("*")
-        existing = None
-        if subscription_id:
-            response = query.eq("stripe_subscription_id", subscription_id).maybe_single().execute()
-            existing = response.data if response else None
-        if not existing and customer_id:
-            response = (
-                self._client.table("tenant_subscriptions")
-                .select("*")
-                .eq("stripe_customer_id", customer_id)
-                .maybe_single()
-                .execute()
-            )
-            existing = response.data if response else None
+        if not subscription_id or not customer_id:
+            return {"provisioning_status": "subscription_not_matched"}
+        response = (
+            self._client.table("tenant_subscriptions")
+            .select("*")
+            .eq("stripe_subscription_id", subscription_id)
+            .eq("stripe_customer_id", customer_id)
+            .maybe_single()
+            .execute()
+        )
+        existing = response.data if response else None
         if not existing:
+            return {"provisioning_status": "subscription_not_matched"}
+
+        # Account-wide events and copied records cannot establish environment
+        # ownership. Bind the exact pair to its provisioned local intent and
+        # the origin recorded in the provider-verified checkout session.
+        metadata = subscription.get("metadata") or {}
+        intent_id = str(metadata.get("signup_intent_id") or "")
+        intent = self._get_signup_intent(intent_id)
+        checkout = (existing.get("metadata") or {}).get("checkout_session") or {}
+        if (
+            not intent
+            or not self._signup_intent_matches_environment(intent)
+            or intent.get("status") != "provisioned"
+            or existing.get("signup_intent_id") != intent_id
+            or existing.get("stripe_checkout_session_id") != checkout.get("id")
+            or metadata.get("tenant_id") != existing["tenant_id"]
+            or intent.get("tenant_id") != existing["tenant_id"]
+            or intent.get("stripe_subscription_id") != subscription_id
+            or intent.get("stripe_customer_id") != customer_id
+            or intent.get("stripe_checkout_session_id") != checkout.get("id")
+            or checkout.get("subscription") != subscription_id
+            or checkout.get("customer") != customer_id
+            or (checkout.get("metadata") or {}).get("signup_intent_id") != intent_id
+        ):
+            return {"provisioning_status": "subscription_not_matched"}
+        try:
+            checkout_origin = urlsplit(str(checkout.get("success_url") or ""))
+            app_origin = urlsplit(settings.app_public_url)
+        except ValueError:
+            return {"provisioning_status": "subscription_not_matched"}
+        if checkout_origin.scheme not in {"http", "https"} or (
+            checkout_origin.scheme.lower(),
+            checkout_origin.netloc.lower(),
+        ) != (app_origin.scheme.lower(), app_origin.netloc.lower()):
             return {"provisioning_status": "subscription_not_matched"}
 
         update = {
             "status": subscription.get("status") or existing.get("status"),
-            "stripe_subscription_id": subscription_id or existing.get("stripe_subscription_id"),
-            "stripe_customer_id": customer_id or existing.get("stripe_customer_id"),
+            "stripe_subscription_id": subscription_id,
+            "stripe_customer_id": customer_id,
             "current_period_end": self._stripe_timestamp(subscription.get("current_period_end")),
             "cancel_at_period_end": bool(subscription.get("cancel_at_period_end") or False),
             "metadata": {
@@ -555,12 +586,17 @@ class BillingProvisioningService:
             self._client.table("tenant_subscriptions")
             .update(update)
             .eq("id", existing["id"])
+            .eq("tenant_id", existing["tenant_id"])
+            .eq("stripe_subscription_id", subscription_id)
+            .eq("stripe_customer_id", customer_id)
             .execute()
         )
+        if not result.data:
+            return {"provisioning_status": "subscription_not_matched"}
         return {
             "provisioning_status": "subscription_synced",
             "tenant_id": existing["tenant_id"],
-            "tenant_subscription_id": (result.data[0] if result.data else existing)["id"],
+            "tenant_subscription_id": result.data[0]["id"],
         }
 
     def _ensure_pending_organization(
@@ -671,6 +707,14 @@ class BillingProvisioningService:
             return result.data[0] if result.data else {**existing.data, **payload}
         result = self._client.table("subscription_plans").insert(payload).execute()
         return result.data[0]
+
+    @staticmethod
+    def _signup_intent_matches_environment(intent: dict[str, Any]) -> bool:
+        metadata = intent.get("metadata") or {}
+        return (
+            metadata.get("application_origin") == settings.app_public_url.rstrip("/")
+            and metadata.get("application_schema") == get_supabase_schema()
+        )
 
     def _get_signup_intent(self, signup_intent_id: str) -> dict[str, Any] | None:
         try:
