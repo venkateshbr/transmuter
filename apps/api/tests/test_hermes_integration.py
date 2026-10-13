@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from typing import Any
 from uuid import uuid4
@@ -329,3 +330,31 @@ def test_private_broker_masks_contacts_embedded_in_business_names() -> None:
         assert raw not in response.text
     assert "rollout" in response.text
     assert response.json()["result"]["count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_runtime_total_deadline_cancels_stalled_hermes_and_returns_basic(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "transmuter_ai_runtime", "hermes_agent")
+    monkeypatch.setattr(settings, "hermes_timeout_seconds", 0.05)
+    monkeypatch.setattr(settings, "hermes_fallback_to_basic", True)
+
+    class StalledHermesClient(FakeHermesClient):
+        cancelled = False
+
+        async def create_response(self, **kwargs: Any) -> dict[str, Any]:
+            try:
+                await asyncio.Event().wait()
+                raise AssertionError("Stalled upstream should have been canceled")
+            finally:
+                self.cancelled = True
+
+    basic = FakeBasicService()
+    hermes = StalledHermesClient()
+    result = await asyncio.wait_for(
+        TransmuterAIRuntime(basic, hermes).chat("Portfolio status"), timeout=1.0
+    )
+    assert result["response"] == "Built-in response"
+    assert hermes.cancelled
+    assert basic.calls == 1

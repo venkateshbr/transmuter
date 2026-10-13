@@ -63,7 +63,8 @@ jobs:
 
       - name: Run real application workflows against the deployed API
         run: |
-          export CHROME_BIN="$(node --input-type=module -e "import { chromium } from '@playwright/test'; console.log(chromium.executablePath())")"
+          export CHROME_BIN="$(command -v google-chrome)"
+          test -x "$CHROME_BIN"
           npm run e2e:real
 
       - name: Run native user journeys against the deployed API
