@@ -51,7 +51,7 @@ jobs:
 
       - name: Install dependencies and Chromium
         run: |
-          npm ci
+          npm ci --legacy-peer-deps
           npx playwright install --with-deps chromium
 
       - name: Verify public development API

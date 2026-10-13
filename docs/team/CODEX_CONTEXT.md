@@ -8,20 +8,22 @@ replace them.
 
 ## Verified review state — 2026-10-13
 
-- Governing baseline #600 / PR #606; evidence `docs/team/RELEASE_BASELINE_REVIEW_2026_10_12.md`.
-- Review branch `chore/600-release-baseline-review` preserves original work and integrates #563/#564. Final release is not tagged yet.
-- Fresh isolated `scripts/local/test.sh` passed: 84-table drift audit, 747 Python checks,18 real HTTP checks, TypeScript/build, broad workflows,nine roles and three native headed Chrome guide journeys25.5s.
-- Financial, frontend, dependency, RLS and schema-copy findings are fixed locally. Latest isolated clone restored84 tables with zero effective table-ACL differences and no source-schema function paths. Billing foreign-checkout isolation and encrypted temporary password storage are included in #609.
-- Development still requires exact-commit immutable Hostinger rollout and acceptance. Existing image names `hostinger-dev-74bc297` / `hostinger-dev-f2ce537` are historical source-name evidence only. Helpers under `infra/hostinger/*candidate-via-api.py` support API-only immutable build/provenance; never accept a Manager success alone.
-- Production `transmuter-hostinger` is stopped/public404. Do not restart/promote without reviewed readiness and explicit founder instruction. #604 tracks reconciliation.
-- Native headed Chrome Stripe test-mode checkout passed21.4s: paid hosted checkout, verified completion, chosen-password login and exact-slug tenant deletion. Three real signed webhook deliveries returned HTTP200. All four owned sessions were verified and disposed (three subscriptions canceled/customers deleted, one unpaid checkout expired); unpaid tenant cleanup passed4.5s. The shared Regivio webhook was verified against deployed source to reject unrelated checkout metadata without writes. Resend delivery is not claimed; Microsoft connected-provider acceptance remains externally pending.
-- Credentials/runtime env/test artifacts/graph output remain ignored. Local tests use only generated local Supabase keys, never remote dev/prod.
+- Governing baseline [#600](https://github.com/venkateshbr/transmuter/issues/600); evidence `docs/team/RELEASE_BASELINE_REVIEW_2026_10_12.md`. Original work is preserved and merged through PRs #606/#612/#613/#614/#616.
+- Baseline publication record: [v1.4.1](https://github.com/venkateshbr/transmuter/releases/tag/v1.4.1). The release workflow requires successful CI and public development acceptance for the exact main SHA before publishing immutable images and digests. Use that record and #600 for the final source/provenance links.
+- Latest fresh isolated `scripts/local/test.sh` passed: 84-table/zero-drift audit,747 Python checks,18 real HTTP checks, TypeScript/build, broad workflows,nine roles and three native headed Chrome journeys in 19.6 seconds. Additional31 signed running-API billing isolation checks passed; configured mypy for 135 files passed.
+- Financial, frontend, dependency, privacy, RLS and schema-copy repairs are merged. The isolated clone restored84 tables with zero table-ACL differences and no source-schema function paths.
+- Hostinger immutable rollout verified at `8d1915c2fa714597608100ee5c6f7548f9ede9fa`; final documentation/workflow revisions require the same exact-source build/deploy/acceptance gates. Dev has84/84 RLS tables, identical canonical table names and NUMERIC(15,4) money fields. Three reviewed migrations applied once in one transaction; backup details are in the release manifest. Never repeat SQL for documentation-only redeployments.
+- Docker Manager may recreate Hermes. Its image, effective configuration and persistent named volume were verified unchanged; the helper enforces configuration/mount fingerprints and health, permitting expected container recreation.
+- Production `transmuter-hostinger` remains stopped/public404. Do not restart/promote without reviewed readiness and explicit founder instruction. #604 tracks reconciliation.
+- Real headed Stripe test-mode checkout and chosen-password login passed. Native portal cancellation scheduled period-end cancellation; its actual signed event persisted. Owned immediate cleanup cancellation reached the real API with identity preserved; exact-slug browser deletion and fresh-login denial passed in 4.4 seconds. All five owned sessions were disposed (four paid subscriptions/customers, one unpaid expired checkout). New server-owned intent origin/schema rejects cloned or unbound ownership before writes (#615). Shared merchant branding and legacy reconciliation are tracked in #617; global provider settings were not changed. Resend delivery and Microsoft connected-provider acceptance are not claimed.
+- Current development Stripe test webhook is `https://transmuter-dev.ishirock.tech/api/billing/webhook`, enabled for checkout completion and subscription updated/deleted. A real owned event resend returned public HTTP200 with billing hashes/organization inventory unchanged; signing secret remains only in private runtime configuration. Other app endpoints were unchanged.
+- Credentials/runtime env/test artifacts/graph output remain ignored. Local tests use only generated local Supabase keys, never remote dev/prod; public acceptance uses a separate deterministic synthetic development tenant and protected GitHub environment secrets.
 
-## Current Launch State
+## Earlier launch and release history
 
 - First release snapshot is committed as `3ab8dcb` and tagged `v0.1.0`.
 - Dashboard value matrix work is committed after the release tag as `9015e86`.
-- Latest release tag is `v1.4.0` at commit `32a123a`. It is the clean baseline
+- The pre-review release tag is `v1.4.0` at commit `32a123a`. It is the clean baseline
   created before tenant-native Microsoft consent issue `#536` and PR `#545`.
 - Pre-dashboard-reorganization baseline is tagged and published as `v1.2.0` at
   commit `37f09dac88262478ec20217ee60a7abc052e0c38`. Dashboard improvements are
@@ -35,7 +37,7 @@ replace them.
   and web image `transmuter-web:hostinger`.
 - Hostinger dev Docker project uses API image `transmuter-api:hostinger-dev`
   and web image `transmuter-web:hostinger-dev`.
-- Current accepted application head is `f2ce537` in development and
+- Historical pre-review application head was `f2ce537` in development and
   `4860a8a` in production. Development is the only environment authorized for
   issue `#536`; production must remain unchanged until the founder explicitly
   requests promotion. Dev includes the Dashboard/Operations reorganization, the
@@ -266,7 +268,7 @@ replace them.
 
 - Stripe checkout and webhook flow has been tested through the public Hostinger
   hostname.
-- Webhook endpoint is `https://transmuter.ishirock.tech/api/billing/webhook`.
+- The current baseline test endpoint is `https://transmuter-dev.ishirock.tech/api/billing/webhook`. The historical production endpoint is not promoted or re-enabled by this review.
 - Stripe events handled include checkout completion and subscription updates/deletes.
 - Use test card `4242 4242 4242 4242` only in sandbox regression runs.
 - Payment, auth, webhook, tenant provisioning, and RBAC changes require Prahari review.

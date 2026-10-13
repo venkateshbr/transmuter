@@ -7,12 +7,25 @@ status.
 
 ## Baseline remediation — 2026-10-13
 
-- Governing [#600](https://github.com/venkateshbr/transmuter/issues/600), [PR #606](https://github.com/venkateshbr/transmuter/pull/606); source branch `chore/600-release-baseline-review`.
+- Governing [#600](https://github.com/venkateshbr/transmuter/issues/600); remediation PRs #606/#612/#613/#614/#616. [Baseline release record](https://github.com/venkateshbr/transmuter/releases/tag/v1.4.1) is authoritative for the final exact source SHA, successful workflow links and published image digests.
 - [Review evidence](RELEASE_BASELINE_REVIEW_2026_10_12.md) and [native browser coverage](../user-guides/local-release-guide-browser-validation.md).
-- Fresh local acceptance passed:84 tables/zero drift,747 Python,18 real HTTP,broad UI,nine roles,three headed native Chrome journeys25.5s. Financial, dependency, schema-copy and role authorization fixes included. Additional billing isolation/encrypted credential checks passed.
-- Development immutable rollout, exact main SHA and public acceptance are pending; record verified image IDs/revisions and backup checksum after execution.
-- Production remains stopped; no promotion is authorized by this entry. Tag is not created yet.
-- Real local headed Stripe sandbox checkout, chosen-password login, signed webhook delivery and exact-slug deletion passed; owned provider assets and pending tenant were cleaned. Microsoft connected-provider acceptance remains external; Resend delivery is not claimed.
+- Latest fresh local acceptance:84 tables/zero drift,747 Python,18 real HTTP,31 additional signed billing HTTP cases, broad UI,nine roles and 3 headed native Chrome journeys in 19.6 seconds. Configured mypy for 135 files passed. Actual Stripe checkout/login, native scheduled portal cancellation, signed lifecycle updates and exact-slug cleanup were separately verified.
+- Initial final-application rollout `8d1915c2fa714597608100ee5c6f7548f9ede9fa` verified API image `sha256:4acb5e1c017d9a7a1f4d0d11d89535d2def98ab716c894c1aa952adf638e8f9b` and web image `sha256:db5469e6d8aa20f1c341576c3186b6b1ebc626c03f71a1dfc6bd81fa4016a325`, matching OCI revision and healthy state. Final documentation/workflow commit deployment and acceptance are recorded in #600 before publication.
+- Applied once to `transmuter_dev`: `20260825000001_financial_cost_lines_month.sql`, `20261012000001_reconcile_workflow_and_rag_tables.sql`, `20261012000002_enforce_operating_model_writes.sql`. Executed combined SQL SHA256 `0d539c29732dc933a4016963e9f21a619b51ff57de6b97e8fe49fb8eb7c4e9e5`.
+- Private VPS backup `/docker/transmuter-dev/baseline-backups/transmuter-dev-6f14572755d8-0d539c29732d-99143070.dump`,1,477,563 bytes, SHA256 `90f487e7c067cfad52be9699482b54ae5c52c1a7af45d1f8cff1a47880eb807a`; pg_restore catalogue and checksum verified. This is not an off-VPS backup or a tested production restore.
+- Development has 84 tables, all with RLS, match local canonical names. Money precision 15,4 and restrictive operating-model policies/functions verified. Hermes container recreation preserved its image, effective configuration and `transmuter-dev-hostinger_hermes-data` volume; the helper checks fingerprints.
+- Synthetic acceptance tenant has 19 users,5 initiatives,15 milestones,2 meetings,7 attendees,5 agenda items,2 sessions,2 actions,18 financial values and3 cost lines. Ordinary transformation-office login and protected environment secrets were verified; no existing account was reactivated or reset.
+- Production remains stopped; no promotion is authorized by this entry. Microsoft connected-provider acceptance and Resend delivery are not claimed. Shared merchant branding/unbound legacy billing reconciliation remain #617, before any production promotion.
+
+Development callback configuration was verified after #615 deployed: the fixed
+`https://transmuter-dev.ishirock.tech/api/billing/webhook` test endpoint handles
+checkout completion and subscription updated/deleted. A real owned Stripe event
+was resent specifically to it; public Nginx recorded HTTP200, billing/intent
+hashes and organization inventory remained unchanged. Other app endpoints were
+verified unchanged. Endpoint credentials remain private. Evidence:
+`scratch/dev-stripe-public-delivery-evidence.json`,
+`scratch/dev-stripe-webhook-setup.log`; governing #600/#615.
+
 
 ## Process
 
