@@ -202,12 +202,15 @@ for attempt in $(seq 1 {attempts}); do
     ids=$(docker ps -aq --filter label=com.docker.compose.project={PROJECT} --filter label=com.docker.compose.service=$service)
     for id in $ids; do
       image=$(docker inspect --format '{{{{.Image}}}}' "$id")
-      revision=$(docker image inspect --format '{{{{index .Config.Labels "org.opencontainers.image.revision"}}}}' "$image")
-      docker inspect --format "RUNTIME|$service|{{{{.Id}}}}|{{{{.Config.Image}}}}|{{{{.Image}}}}|$revision|{{{{.State.Running}}}}|{{{{if .State.Health}}}}{{{{.State.Health.Status}}}}{{{{else}}}}none{{{{end}}}}" "$id"
+      revision=$(docker image inspect --format '{{{{with index .Config "Labels"}}}}{{{{with index . "org.opencontainers.image.revision"}}}}{{{{.}}}}{{{{end}}}}{{{{end}}}}' "$image")
+      identity=$(docker inspect --format '{{{{.Id}}}}|{{{{.Config.Image}}}}|{{{{.Image}}}}' "$id")
+      state=$(docker inspect --format '{{{{.State.Running}}}}|{{{{with index .State "Health"}}}}{{{{.Status}}}}{{{{else}}}}none{{{{end}}}}' "$id")
+      printf 'RUNTIME|%s|%s|%s|%s\\n' "$service" "$identity" "$revision" "$state"
     done
   done
   for kind in api web; do
-    docker image inspect --format "CANDIDATE|$kind|{{{{.Id}}}}|{{{{index .Config.Labels \"org.opencontainers.image.revision\"}}}}" transmuter-$kind:hostinger-dev-{commit[:12]}
+    candidate=$(docker image inspect --format '{{{{.Id}}}}|{{{{with index .Config "Labels"}}}}{{{{with index . "org.opencontainers.image.revision"}}}}{{{{.}}}}{{{{end}}}}{{{{end}}}}' "transmuter-$kind:hostinger-dev-{commit[:12]}")
+    printf 'CANDIDATE|%s|%s\\n' "$kind" "$candidate"
   done
   echo INSPECTION_ROUND
   if [ "$attempt" -lt {attempts} ]; then sleep 5; fi
