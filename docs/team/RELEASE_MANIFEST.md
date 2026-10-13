@@ -7,7 +7,7 @@ status.
 
 ## Baseline remediation — 2026-10-13
 
-- Governing [#600](https://github.com/venkateshbr/transmuter/issues/600); remediation PRs #606/#612/#613/#614/#616. [Baseline release record](https://github.com/venkateshbr/transmuter/releases/tag/v1.4.1) is authoritative for the final exact source SHA, successful workflow links and published image digests.
+- Governing [#600](https://github.com/venkateshbr/transmuter/issues/600); remediation PRs #606/#612/#613/#614/#616. [Baseline release record](https://github.com/venkateshbr/transmuter/releases/tag/v1.4.2) is authoritative for the final exact source SHA, successful workflow links and published image digests.
 - [Review evidence](RELEASE_BASELINE_REVIEW_2026_10_12.md) and [native browser coverage](../user-guides/local-release-guide-browser-validation.md).
 - Latest fresh local acceptance:84 tables/zero drift,747 Python,18 real HTTP,31 additional signed billing HTTP cases, broad UI,nine roles and 3 headed native Chrome journeys in 19.6 seconds. Configured mypy for 135 files passed. Actual Stripe checkout/login, native scheduled portal cancellation, signed lifecycle updates and exact-slug cleanup were separately verified.
 - Initial final-application rollout `8d1915c2fa714597608100ee5c6f7548f9ede9fa` verified API image `sha256:4acb5e1c017d9a7a1f4d0d11d89535d2def98ab716c894c1aa952adf638e8f9b` and web image `sha256:db5469e6d8aa20f1c341576c3186b6b1ebc626c03f71a1dfc6bd81fa4016a325`, matching OCI revision and healthy state. Final documentation/workflow commit deployment and acceptance are recorded in #600 before publication.
