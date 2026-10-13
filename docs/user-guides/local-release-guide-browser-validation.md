@@ -88,7 +88,7 @@ are not certified.
 ## Final billing isolation and deployment record
 
 The final billing code passed a fresh canonical local run:747 Python checks,18real
-HTTP checks,84 tables/zero drift, nine roles and3 headed native browser journeys
+HTTP checks,84 tables/zero drift, nine roles and 3 headed native browser journeys
 in 19.6 seconds. Additional31 signed requests against the running API/isolated seeded DB
 verified positive lifecycle changes and rejection of mismatched or copied ownership.
 Actual hosted Stripe checkout and normal login were repeated; native portal
