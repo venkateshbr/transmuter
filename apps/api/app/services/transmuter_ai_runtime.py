@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import logging
@@ -48,7 +49,12 @@ class TransmuterAIRuntime:
 
         started_at = start_agent_timer()
         try:
-            response = await self._chat_with_hermes(query, conversation_id)
+            # Bound the whole attempt, including retries, so the built-in
+            # fallback can return before the reverse proxy times out.
+            response = await asyncio.wait_for(
+                self._chat_with_hermes(query, conversation_id),
+                timeout=settings.hermes_timeout_seconds,
+            )
             record_agent_run(
                 "portfolio_chat",
                 self.basic_service.tenant_id,

@@ -64,6 +64,7 @@ async function connectToPage(wsUrl) {
       else resolve(message.result);
     } else if (message.method === 'Network.responseReceived') {
       events.push({ method: message.method, params: {
+        requestId: message.params.requestId,
         response: { url: message.params.response.url, status: message.params.response.status },
       } });
     } else if (message.method === 'Runtime.exceptionThrown' || message.method === 'Log.entryAdded') {
@@ -619,13 +620,35 @@ async function main() {
       () => evalJs(page, "document.body.innerText.toLowerCase().includes('ask transmuter') && document.body.innerText.includes('Show me at-risk initiatives')"),
       'transmuter assistant panel',
     );
+    const assistantEventStart = page.events.length;
     await clickText(page, 'Show me at-risk initiatives');
+    const assistantResponseEvent = await waitFor(
+      () => page.events.slice(assistantEventStart).find(event =>
+        event.method === 'Network.responseReceived'
+        && event.params.response.url === `${apiBaseUrl}/ai/chat`),
+      'actual assistant API response',
+      150_000,
+    );
+    assert(assistantResponseEvent.params.response.status === 200, 'Assistant API request must succeed');
+    const assistantReply = await waitFor(async () => {
+      const result = await page.send('Network.getResponseBody', {
+        requestId: assistantResponseEvent.params.requestId,
+      });
+      return JSON.parse(result.base64Encoded
+        ? Buffer.from(result.body, 'base64').toString('utf8') : result.body);
+    }, 'completed assistant response body', 150_000);
+    assert(typeof assistantReply.response === 'string' && assistantReply.response.trim(), 'Assistant response must be nonempty');
+    assert(Array.isArray(assistantReply.sources), 'Assistant sources must follow the API contract');
     await waitFor(
       () => evalJs(page, `
-        [...document.querySelectorAll('[data-testid="assistant-message-assistant"]')].length >= 1
-        && [...document.querySelectorAll('[data-testid="assistant-source-chip"]')].length >= 1
+        (() => {
+          const replies = [...document.querySelectorAll('[data-testid="assistant-message-assistant"]')];
+          const latest = replies.at(-1);
+          return !!latest && latest.textContent.includes(${JSON.stringify(assistantReply.response)})
+            && latest.querySelectorAll('[data-testid="assistant-source-chip"]').length === ${assistantReply.sources.length};
+        })()
       `),
-      'assistant sourced response',
+      'assistant response and citation rendering match the real API',
       20_000,
     );
     await evalJs(page, `
