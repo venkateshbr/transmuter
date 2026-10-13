@@ -31,8 +31,11 @@ injection or mocked provider responses. It verified a `cs_test_` hosted session
 and visible sandbox badge before test-card entry, paid checkout, verified
 `login_ready`/provisioned completion, login with the signup-chosen password,
 loaded dashboard, exact-slug platform UI tenant deletion and denied login in a
-fresh browser context. The operator also observed successful signed checkout
-webhook delivery to the local listener/API.
+fresh browser context. The operator separately verified three signed checkout webhook deliveries with
+HTTP 200 from the local API. This is delivery evidence; the browser also verifies
+checkout-completion recovery, and both paths share idempotent provisioning.
+Successful login is not attributed exclusively to either path. Resend email
+delivery is not claimed.
 
 Evidence: ignored `scratch/local-signup-sandbox-final.log` (one complete checkout
 journey passed in 21.4 seconds; cleanup-only test intentionally skipped), plus
@@ -46,9 +49,11 @@ cd apps/web
 TRANSMUTER_LOCAL_STRIPE_SANDBOX=1 TRANSMUTER_LOCAL_SANDBOX_CLEANUP_ONLY=1 node node_modules/@playwright/test/cli.js test --config playwright.local-signup-sandbox.config.mjs
 ```
 
-Provider subscription/customer cleanup is an operator action separate from local
-tenant deletion. The provider IDs remain in ignored per-run files until that
-cleanup is verified. This result certifies the isolated local sandbox flow;
+Provider cleanup was verified separately by the operator: all four exact
+artifact-owned sessions were checked for test mode and matching signup metadata;
+three owned subscriptions were canceled and their test customers deleted, and
+the unpaid session was expired. Provider IDs remain only in ignored per-run
+files. This cleanup is separate from local tenant deletion. This result certifies the isolated local sandbox flow;
 Hostinger dev deployment/image provenance and public-hostname acceptance remain
 pending separate deployment evidence. Microsoft connected success is not tested
 by this Stripe procedure.

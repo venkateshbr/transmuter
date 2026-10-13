@@ -47,3 +47,10 @@ Scope clarification (2026-08-24): the ACME guides serve a second, still-active p
 The [local release browser validation](local-release-guide-browser-validation.md),
 linked to issues #600/#607, maps these four guides to native headed Chrome
 journeys, real API gates, evidence paths and explicit provider limitations.
+
+The opt-in [local Stripe regression](../team/STRIPE_ONBOARDING_E2E_REGRESSION.md)
+passed the real hosted test checkout, chosen-password login and exact-slug
+tenant deletion on 2026-10-13. This is isolated sandbox evidence; remote
+deployment, production billing and Microsoft connected acceptance remain
+separate. Provider identifiers and browser evidence stay in ignored scratch
+artifacts.

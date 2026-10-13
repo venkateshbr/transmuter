@@ -71,11 +71,16 @@ corrected full native headed Chrome checkout journey passed on 2026-10-13 in
 21.4 seconds: hosted test checkout, paid/provisioned completion, chosen-password
 login, loaded dashboard, exact-slug deletion and fresh disposed-login denial.
 Evidence is `scratch/local-signup-sandbox-final.log` and the ignored safe browser
-screenshots under `scratch/local-signup-sandbox/`. Signed webhook HTTP 200 was
-also verified by the operator. Provider subscription/customer cleanup remains
-separate from tenant deletion and uses preserved ignored per-run identifiers.
+screenshots under `scratch/local-signup-sandbox/`. The operator separately verified three signed webhook HTTP 200 deliveries;
+the browser also verifies checkout-completion recovery. These are distinct
+evidence for the shared idempotent provisioning paths, not proof of exclusive
+webhook causation. All four exact artifact-owned test sessions were verified
+for ownership/test mode; three owned subscriptions were canceled and customers
+deleted, and the unpaid session expired. This provider cleanup is separate
+from local tenant deletion; identifiers remain in ignored per-run files.
 See the [Stripe regression runbook](../team/STRIPE_ONBOARDING_E2E_REGRESSION.md).
 
 This is local sandbox acceptance. Hostinger development image/deployment and
 public-hostname workflows still require separate deployment evidence. Live
-production billing and Microsoft connected workflows are not certified.
+production billing, Resend email delivery and Microsoft connected workflows
+are not certified.
