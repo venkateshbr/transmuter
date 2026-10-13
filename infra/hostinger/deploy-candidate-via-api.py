@@ -96,6 +96,14 @@ def candidate_payload(saved: dict[str, str], commit: str) -> dict[str, str]:
             services[name].pop("build", None)
             services[name]["image"] = "${" + variable + ":?}"
             services[name]["pull_policy"] = "never"
+    # safe_load expands YAML merge keys into separate dictionaries. Reuse
+    # identical saved mappings so safe_dump emits anchors, preserving values
+    # while staying within the Docker API's 8192-byte content limit.
+    shared_environment = compose.get("x-api-environment")
+    if isinstance(shared_environment, dict):
+        for service in services.values():
+            if service.get("environment") == shared_environment:
+                service["environment"] = shared_environment
     if "hermes" in services:
         # Manager may invoke compose with --build. Keep the existing Hermes
         # image and runtime settings, without rebuilding or pulling its tag.
@@ -110,11 +118,13 @@ def candidate_payload(saved: dict[str, str], commit: str) -> dict[str, str]:
             else environment.rstrip("\n") + f"\n{key}={value}\n"
         )
     # All other service/environment/volume/network settings remain saved values.
-    return {
+    payload = {
         "project_name": PROJECT,
         "content": yaml.safe_dump(compose, sort_keys=False),
         "environment": environment,
     }
+    host.validate_docker_payload(payload)
+    return payload
 
 
 def private_snapshot(saved: dict[str, str], commit: str) -> Path:
@@ -134,6 +144,7 @@ def private_snapshot(saved: dict[str, str], commit: str) -> Path:
 def temporary_job(
     content: str, environment: str, prefix: str, marker: str, timeout: int = 360
 ) -> list[str]:
+    host.validate_docker_payload({"content": content, "environment": environment})
     project = f"transmuter-dev-{prefix}-{uuid.uuid4().hex[:10]}"
 
     def interrupted(signum: int, frame: object) -> None:
@@ -162,10 +173,11 @@ def temporary_job(
                 continue
             lines = (
                 [
-                    str(entry.get("line", ""))
+                    line
                     for service in logs
                     if isinstance(service, dict)
                     for entry in service.get("entries", [])
+                    for line in str(entry.get("line", "")).splitlines()
                 ]
                 if isinstance(logs, list)
                 else []
