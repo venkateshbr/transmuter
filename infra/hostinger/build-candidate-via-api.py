@@ -37,7 +37,20 @@ def hostinger_token() -> str:
     return token
 
 
+def validate_docker_payload(payload: dict | None) -> None:
+    if not isinstance(payload, dict):
+        raise TypeError("Hostinger Docker submission requires a payload")
+    for field in ("content", "environment"):
+        value = payload.get(field)
+        if not isinstance(value, str) or len(value.encode()) > 8192:
+            raise ValueError(
+                f"Hostinger Docker {field} must be a string within 8192 bytes; no request submitted"
+            )
+
+
 def request(method: str, path: str, payload: dict | None = None) -> object:
+    if method == "POST" and path == "/docker":
+        validate_docker_payload(payload)
     config = (
         f'header = "Authorization: Bearer {hostinger_token()}"\nurl = "{BASE}{path}"\n'
     )

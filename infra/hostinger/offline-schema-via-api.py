@@ -89,9 +89,19 @@ def pinned_sql(commit: str, files: list[str]) -> bytes:
 def job_content(commit: str, sql: bytes, apply: bool) -> tuple[str, str, str]:
     digest = hashlib.sha256(sql).hexdigest()
     encoded_sql = base64.b64encode(gzip.compress(sql)).decode()
+    prefix = encoded_sql[:6000]
+    suffix = encoded_sql[6000:]
     marker = f"TRANSMUTER_DEV_SCHEMA_OK:{digest}"
     script = """set -eu
 umask 077
+"""
+    if apply:
+        # Both API fields have an 8192-byte limit. Split only the nonsecret
+        # compressed SQL; validate reconstructed bytes before stopping services.
+        script += f"""printf '%s%s' "$TRANSMUTER_SCHEMA_SQL_PREFIX" '{suffix}' | base64 -d | gzip -d > /tmp/change.sql
+test "$(sha256sum /tmp/change.sql | cut -d ' ' -f1)" = {digest}
+"""
+    script += """\
 mkdir -p /backups
 chmod 700 /backups
 hermes_before=$(docker ps -aq --filter label=com.docker.compose.project=transmuter-dev-hostinger --filter label=com.docker.compose.service=hermes)
@@ -117,10 +127,7 @@ mv "$backup.partial" "$backup"
 echo "BACKUP|$(basename "$backup")|$(sha256sum "$backup" | cut -d ' ' -f1)"
 """
     if apply:
-        # Reviewed migration source contains no runtime credentials. Keep
-        # it in compose content to avoid Hostinger's environment-value limit.
-        script += f"""printf '%s' '{encoded_sql}' | base64 -d | gzip -d > /tmp/change.sql
-test "$(sha256sum /tmp/change.sql | cut -d ' ' -f1)" = {digest}
+        script += """\
 docker exec -i supabase-db sh -ec 'export PGPASSWORD="$POSTGRES_PASSWORD"; export PGOPTIONS="-c search_path=transmuter_dev,public,extensions -c lock_timeout=15s -c statement_timeout=120s"; psql -X -U postgres -d postgres --set=ON_ERROR_STOP=1 --single-transaction --file=-' < /tmp/change.sql
 for service in api web worker; do
   test -z "$(docker ps -q --filter label=com.docker.compose.project=transmuter-dev-hostinger --filter label=com.docker.compose.service=$service)"
@@ -139,8 +146,18 @@ echo {marker}
         ],
         "command": ["sh", "-ec", script.replace("$", "$$")],
     }
+    environment = ""
+    if apply:
+        service["environment"] = {
+            "TRANSMUTER_SCHEMA_SQL_PREFIX": "${TRANSMUTER_SCHEMA_SQL_PREFIX:?}"
+        }
+        environment = f"TRANSMUTER_SCHEMA_SQL_PREFIX={prefix}\n"
     content = yaml.safe_dump({"services": {"schema": service}}, sort_keys=False)
-    return content, "", marker
+    if any(len(value.encode()) > 8192 for value in (content, environment)):
+        raise ValueError(
+            "Schema job exceeds Hostinger's 8192-byte content/environment limits; no job submitted"
+        )
+    return content, environment, marker
 
 
 def main() -> None:
@@ -153,6 +170,9 @@ def main() -> None:
     args = parser.parse_args()
     commit = deploy.checked_commit(args.commit)
     saved = deploy.saved_project()
+    # Fail before stopping services if the subsequent immutable deployment
+    # cannot be represented within Hostinger's payload bounds.
+    deploy.candidate_payload(saved, commit)
     sql = pinned_sql(commit, args.sql)
     digest = hashlib.sha256(sql).hexdigest()
     for name in args.sql:
