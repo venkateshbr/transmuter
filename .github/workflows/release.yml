@@ -30,15 +30,18 @@ jobs:
 
       - name: Require release commit to match origin/main
         id: commit
-        run: |
-          git fetch origin main --no-tags
-          release_commit="$(git rev-parse HEAD)"
-          main_commit="$(git rev-parse origin/main)"
-          echo "commit=$release_commit" >> "$GITHUB_OUTPUT"
-          test "$release_commit" = "$main_commit" || {
-            echo "Release tag must point to origin/main"
-            exit 1
-          }
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const repository = { owner: context.repo.owner, repo: context.repo.repo };
+            const [release, main] = await Promise.all([
+              github.rest.repos.getCommit({ ...repository, ref: context.ref }),
+              github.rest.repos.getCommit({ ...repository, ref: 'main' })
+            ]);
+            core.setOutput('commit', release.data.sha);
+            if (release.data.sha !== main.data.sha) {
+              core.setFailed('Release tag must point to origin/main');
+            }
 
       - name: Require successful checks for this exact release commit
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
