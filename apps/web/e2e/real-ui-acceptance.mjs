@@ -621,11 +621,15 @@ async function main() {
       'transmuter assistant panel',
     );
     const assistantEventStart = page.events.length;
+    const assistantApiUrls = new Set([
+      `${apiBaseUrl}/ai/chat`,
+      new URL('/api/ai/chat', uiBaseUrl).href,
+    ]);
     await clickText(page, 'Show me at-risk initiatives');
     const assistantResponseEvent = await waitFor(
       () => page.events.slice(assistantEventStart).find(event =>
         event.method === 'Network.responseReceived'
-        && event.params.response.url === `${apiBaseUrl}/ai/chat`),
+        && assistantApiUrls.has(event.params.response.url)),
       'actual assistant API response',
       150_000,
     );
