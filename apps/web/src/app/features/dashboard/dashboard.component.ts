@@ -613,14 +613,14 @@ const DASHBOARD_FILTER_STATE_KEY = 'transmuter.filters.dashboard';
 
     <!-- Onboarding / Welcome Modal -->
     @if (showWelcome()) {
-      <div class="overlay flex items-center justify-center p-6 bg-black/40 backdrop-blur-md">
+      <div class="overlay flex items-center justify-center p-6 bg-black/40 backdrop-blur-md" role="dialog" aria-modal="true" aria-labelledby="dashboard-welcome-title">
         <div class="card max-w-2xl w-full p-0 overflow-hidden shadow-2xl animate-scale-in">
            <div class="executive-surface h-48 p-10 relative overflow-hidden">
               <div class="absolute inset-y-0 right-0 w-1/3 border-l border-white/15 bg-white/5"></div>
               <div class="absolute right-8 top-8 h-20 w-20 border-t-4 border-r-4 border-[var(--t-blue-light)]/70"></div>
               <div class="relative z-10">
-                 <h2 class="text-3xl font-black text-white leading-tight">Welcome to <br/>Transmuter Platform<span class="text-[var(--t-blue-light)]">.</span></h2>
-                 <p class="text-white/70 text-xs font-bold uppercase tracking-widest mt-2">Executive Onboarding (May 2026 Release)</p>
+                 <h2 id="dashboard-welcome-title" class="text-3xl font-black text-white leading-tight">Welcome to <br/>Transmuter Platform<span class="text-[var(--t-blue-light)]">.</span></h2>
+                 <p class="text-white/70 text-xs font-bold uppercase tracking-widest mt-2">Workspace orientation</p>
               </div>
            </div>
            <div class="p-10 space-y-8 bg-[var(--t-surface)]">
@@ -645,11 +645,11 @@ const DASHBOARD_FILTER_STATE_KEY = 'transmuter.filters.dashboard';
                  </div>
               </div>
               <p class="text-sm text-[var(--t-text-secondary)] leading-relaxed">
-                 You are logged in as the **Transformation Office Administrator**. You have full visibility across 4 workstreams and 24 strategic initiatives. 
+                 Review your portfolio and use the available workspace tools. Your assigned role determines the pages and actions you can access.
               </p>
               <div class="flex gap-4 pt-4">
-                 <button (click)="completeOnboarding()" class="flex-1 btn-primary py-4 font-black uppercase text-[10px] tracking-widest">Enter Command Center</button>
-                 <button (click)="completeOnboarding()" class="px-8 py-4 border border-[var(--t-border)] font-black uppercase text-[10px] tracking-widest hover:bg-[var(--t-surface-raised)] transition-all">Quick Tour</button>
+                 <button type="button" aria-label="Enter Command Center" (click)="completeOnboarding()" class="flex-1 btn-primary py-4 font-black uppercase text-[10px] tracking-widest">Enter Command Center</button>
+                 <button type="button" aria-label="Explore workspace" (click)="completeOnboarding()" class="px-8 py-4 border border-[var(--t-border)] font-black uppercase text-[10px] tracking-widest hover:bg-[var(--t-surface-raised)] transition-all">Explore workspace</button>
               </div>
            </div>
         </div>
