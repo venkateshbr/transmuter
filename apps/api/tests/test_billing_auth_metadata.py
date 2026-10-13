@@ -215,12 +215,20 @@ def test_foreign_checkout_cannot_provision(monkeypatch, intent_id: str) -> None:
     ],
 )
 def test_checkout_requires_bound_paid_session(monkeypatch, session_id, payment, expected) -> None:
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "app_public_url", "http://localhost:4300")
+    monkeypatch.setattr("app.services.billing.get_supabase_schema", lambda: "public")
     service = BillingProvisioningService(SimpleNamespace())  # type: ignore[arg-type]
     monkeypatch.setattr(
         service,
         "_get_signup_intent",
         lambda _: {
             "stripe_checkout_session_id": "cs_test_local",
+            "metadata": {
+                "application_origin": "http://localhost:4300",
+                "application_schema": "public",
+            },
         },
     )
     assert service.provision_checkout_session(

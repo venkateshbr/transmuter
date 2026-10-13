@@ -3,7 +3,8 @@
 
 Requires PyYAML. Default is a read-only plan; --apply changes dev after saving a
 private rollback snapshot. --verify creates only a temporary inspection job.
-Never automatically restart old code after an offline migration.
+Docker Manager may recreate Hermes; preserve its image, effective configuration
+and named volumes. Never automatically restart old code after an offline migration.
 """
 
 from __future__ import annotations
@@ -210,6 +211,7 @@ def inspect_runtime(commit: str, attempts: int = 1) -> dict[str, list[str]]:
     script = f"""set -eu
 for attempt in $(seq 1 {attempts}); do
   echo INSPECTION_ROUND_BEGIN
+  api_observed=''; web_observed=''; worker_observed=''; api_count=0; web_count=0; extra_ready=yes
   for service in api web worker hermes; do
     ids=$(docker ps -aq --filter label=com.docker.compose.project={PROJECT} --filter label=com.docker.compose.service=$service)
     for id in $ids; do
@@ -217,14 +219,36 @@ for attempt in $(seq 1 {attempts}); do
       revision=$(docker image inspect --format '{{{{with index .Config "Labels"}}}}{{{{with index . "org.opencontainers.image.revision"}}}}{{{{.}}}}{{{{end}}}}{{{{end}}}}' "$image")
       identity=$(docker inspect --format '{{{{.Id}}}}|{{{{.Config.Image}}}}|{{{{.Image}}}}' "$id")
       state=$(docker inspect --format '{{{{.State.Running}}}}|{{{{with index .State "Health"}}}}{{{{.Status}}}}{{{{else}}}}none{{{{end}}}}' "$id")
-      printf 'RUNTIME|%s|%s|%s|%s\\n' "$service" "$identity" "$revision" "$state"
+      tag=${{identity#*|}}; tag=${{tag%%|*}}
+      case "$service" in
+        api) api_observed="$image|$revision|$state|$tag"; api_count=$((api_count + 1)) ;;
+        web) web_observed="$image|$revision|$state|$tag"; web_count=$((web_count + 1)) ;;
+        worker) case "$state" in true\\|*) worker_observed="$image|$revision" ;; esac ;;
+        hermes) if [ "$state" != 'true|healthy' ]; then extra_ready=no; fi ;;
+      esac
+      if [ "$service" = hermes ]; then
+        env_values=$(docker inspect --format '{{{{range (index .Config "Env")}}}}{{{{println .}}}}{{{{end}}}}' "$id")
+        env_hash=$(printf '%s\\n' "$env_values" | LC_ALL=C sort | sha256sum | cut -d ' ' -f1)
+        config_values=$(docker inspect --format '{{{{json (index .Config "Cmd")}}}}|{{{{json (index .Config "Entrypoint")}}}}|{{{{json (index .Config "User")}}}}|{{{{json (index .Config "WorkingDir")}}}}|{{{{json (index .Config "ExposedPorts")}}}}|{{{{json (index .HostConfig "PortBindings")}}}}|{{{{json (index .HostConfig "RestartPolicy")}}}}|{{{{json (index .HostConfig "Privileged")}}}}|{{{{json (index .HostConfig "ReadonlyRootfs")}}}}|{{{{json (index .HostConfig "CapAdd")}}}}|{{{{json (index .HostConfig "CapDrop")}}}}|{{{{json (index .HostConfig "SecurityOpt")}}}}|{{{{json (index .HostConfig "NetworkMode")}}}}|{{{{json (index .HostConfig "ExtraHosts")}}}}|{{{{json (index .HostConfig "Dns")}}}}|{{{{json (index .HostConfig "PidMode")}}}}|{{{{json (index .HostConfig "IpcMode")}}}}|{{{{json (index .HostConfig "UsernsMode")}}}}' "$id")
+        config_hash=$(printf '%s\\n%s\\n' "$env_hash" "$config_values" | sha256sum | cut -d ' ' -f1)
+        mount_values=$(docker inspect --format '{{{{json .Mounts}}}}' "$id")
+        mount_hash=$(printf '%s\\n' "$mount_values" | sha256sum | cut -d ' ' -f1)
+        printf 'RUNTIME|%s|%s|%s|%s|%s|%s\\n' "$service" "$identity" "$revision" "$state" "$config_hash" "$mount_hash"
+      else
+        printf 'RUNTIME|%s|%s|%s|%s\\n' "$service" "$identity" "$revision" "$state"
+      fi
     done
   done
   for kind in api web; do
     candidate=$(docker image inspect --format '{{{{.Id}}}}|{{{{with index .Config "Labels"}}}}{{{{with index . "org.opencontainers.image.revision"}}}}{{{{.}}}}{{{{end}}}}{{{{end}}}}' "transmuter-$kind:hostinger-dev-{commit[:12]}")
     printf 'CANDIDATE|%s|%s\\n' "$kind" "$candidate"
+    case "$kind" in api) api_candidate="$candidate" ;; web) web_candidate="$candidate" ;; esac
   done
   echo INSPECTION_ROUND
+  case "$api_candidate" in *\\|{commit}) ;; *) extra_ready=no ;; esac
+  case "$web_candidate" in *\\|{commit}) ;; *) extra_ready=no ;; esac
+  if [ -n "$worker_observed" ] && [ "$worker_observed" != "$api_candidate" ]; then extra_ready=no; fi
+  if [ "$api_count" -eq 1 ] && [ "$web_count" -eq 1 ] && [ "$extra_ready" = yes ] && [ "$api_observed" = "$api_candidate|true|healthy|transmuter-api:hostinger-dev-{commit[:12]}" ] && [ "$web_observed" = "$web_candidate|true|healthy|transmuter-web:hostinger-dev-{commit[:12]}" ]; then break; fi
   if [ "$attempt" -lt {attempts} ]; then sleep 5; fi
 done
 echo {marker}
@@ -280,10 +304,21 @@ def verify_runtime(
     worker = actual.get("RUNTIME:worker")
     if worker and worker[4] == "true" and worker[2:4] != actual["RUNTIME:api"][2:4]:
         raise RuntimeError("Running worker is on a different API image/revision")
-    if before and before.get("RUNTIME:hermes") != actual.get("RUNTIME:hermes"):
-        raise RuntimeError(
-            "Hermes identity/image/state changed; investigate before acceptance"
-        )
+    hermes = actual.get("RUNTIME:hermes")
+    if hermes and (
+        len(hermes) != 8
+        or hermes[4:6] != ["true", "healthy"]
+        or not all(re.fullmatch(r"[0-9a-f]{64}", value) for value in hermes[6:])
+    ):
+        raise RuntimeError("Hermes configuration/mount fingerprints are missing")
+    if before:
+        prior_hermes = before.get("RUNTIME:hermes")
+        if bool(prior_hermes) != bool(hermes) or (
+            prior_hermes and hermes and prior_hermes[1:] != hermes[1:]
+        ):
+            raise RuntimeError(
+                "Hermes image/configuration/volume/state changed; investigate before acceptance"
+            )
     if before and any(
         before.get("CANDIDATE:" + service) != actual.get("CANDIDATE:" + service)
         for service in ("api", "web")
