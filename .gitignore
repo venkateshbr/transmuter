@@ -51,3 +51,7 @@ graphify-out/
 # Local operational scratch scripts and one-off diagnostics
 scratch/
 samples/
+
+# Client review inputs (never commit source workbooks)
+review/*/input/*
+!review/*/input/README.md
