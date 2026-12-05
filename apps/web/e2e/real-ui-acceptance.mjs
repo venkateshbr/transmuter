@@ -1714,7 +1714,15 @@ async function main() {
     } finally {
       if (statusSilentInitiativeId) await api(`/initiatives/${statusSilentInitiativeId}`, { method: 'DELETE' }).catch(() => null);
       if (crossDependencyInitiativeId) await api(`/initiatives/${crossDependencyInitiativeId}`, { method: 'DELETE' }).catch(() => null);
-      if (uploadedInitiativeId) await api(`/initiatives/${uploadedInitiativeId}`, { method: 'DELETE' }).catch(() => null);
+      if (uploadedInitiativeId) {
+        await api(`/initiatives/${uploadedInitiativeId}`, { method: 'DELETE' }).catch(() => null);
+      } else {
+        // The import may have succeeded before a UI wait failed; never leave it behind.
+        const leftovers = await api('/initiatives').catch(() => ({ items: [] }));
+        for (const item of leftovers.items.filter(row => row.name === 'Imported Acceptance Initiative')) {
+          await api(`/initiatives/${item.id}`, { method: 'DELETE' }).catch(() => null);
+        }
+      }
       if (manualInitiativeId) await api(`/initiatives/${manualInitiativeId}`, { method: 'DELETE' }).catch(() => null);
     }
 

@@ -825,3 +825,62 @@ def test_all_profiles_are_preflighted_before_first_seed_write(
     with pytest.raises(RuntimeError, match="last profile conflict"):
         five_tenant.seed_profiles(object(), "long-test-password")
     assert calls == [profile.slug for profile in five_tenant.COMPANY_PROFILES]
+
+
+class _DeleteRecordingClient:
+    """Records the order of tenant-scoped delete calls."""
+
+    def __init__(self) -> None:
+        self.deleted: list[str] = []
+
+    def table(self, name: str) -> _DeleteRecordingClient:
+        self._current = name
+        return self
+
+    def delete(self) -> _DeleteRecordingClient:
+        return self
+
+    def eq(self, _column: str, _value: object) -> _DeleteRecordingClient:
+        return self
+
+    def execute(self) -> _Result:
+        self.deleted.append(self._current)
+        return _Result()
+
+
+@pytest.mark.parametrize(
+    "restricting_child",
+    [
+        "financial_config_items",
+        "financial_metric_formula_dependencies",
+        "financial_bridge_metric_memberships",
+    ],
+)
+def test_reset_deletes_metric_definition_children_before_definitions(
+    restricting_child: str,
+) -> None:
+    # These tables reference financial_metric_definitions with ON DELETE RESTRICT,
+    # so a tenant reset fails mid-way if they are deleted afterwards.
+    client = _DeleteRecordingClient()
+
+    enterprise.delete_tenant_rows(client, "tenant-1")  # type: ignore[arg-type]
+
+    assert restricting_child in client.deleted
+    assert client.deleted.index(restricting_child) < client.deleted.index(
+        "financial_metric_definitions"
+    )
+
+
+def test_engine_config_binds_the_semantic_roles_imports_and_dashboards_require() -> None:
+    client = _InsertClient()
+
+    enterprise.insert_engine_config(client, "tenant-1", "user-1")  # type: ignore[arg-type]
+
+    roles = {
+        str(row["key"]): row.get("semantic_role")
+        for row in client.rows["financial_metric_definitions"]
+    }
+    assert roles["revenue_uplift"] == "revenue_uplift"
+    assert roles["gm_uplift"] == "gross_profit_uplift"
+    bound_roles = [role for role in roles.values() if role]
+    assert len(bound_roles) == len(set(bound_roles)), "each semantic role must be unique"

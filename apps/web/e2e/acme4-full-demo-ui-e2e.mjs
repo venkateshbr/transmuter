@@ -197,6 +197,22 @@ async function setField(page, selector, value) {
   `);
 }
 
+async function setDateInputs(page, values) {
+  await evalJs(page, `
+    (() => {
+      const values = ${JSON.stringify(values)};
+      const inputs = [...document.querySelectorAll('input[type=date]')];
+      if (inputs.length < values.length) throw new Error('Expected ' + values.length + ' date inputs, found ' + inputs.length);
+      values.forEach((value, index) => {
+        inputs[index].value = value;
+        inputs[index].dispatchEvent(new Event('input', { bubbles: true }));
+        inputs[index].dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      return true;
+    })()
+  `);
+}
+
 async function clickFirst(page, selector) {
   await evalJs(page, `
     (() => {
@@ -317,16 +333,17 @@ async function ensureMilestonesKpisRisks(page, initiative) {
   await clickTab(page, 'Milestones');
   console.log(`[acme4] ${initiative.initiative_code}: milestones`);
   const existingMilestones = await browserFetch(page, `/initiatives/${initiative.id}/milestones`);
-  for (const [name, description, endDate] of [
-    [`${initiative.initiative_code} baseline and plan approved`, 'Baseline, assumptions, and owner accountability approved.', '2027-03-31'],
-    [`${initiative.initiative_code} FY28 run-rate activated`, 'Run-rate capability is live and tracked through realization cadence.', '2028-06-30'],
+  for (const [name, description, startDate, endDate] of [
+    [`${initiative.initiative_code} baseline and plan approved`, 'Baseline, assumptions, and owner accountability approved.', '2027-01-04', '2027-03-31'],
+    [`${initiative.initiative_code} FY28 run-rate activated`, 'Run-rate capability is live and tracked through realization cadence.', '2027-04-01', '2028-06-30'],
   ]) {
     if ((existingMilestones.items ?? []).some(item => item.name === name)) continue;
     await clickText(page, 'New Milestone');
     await waitFor(() => evalJs(page, "document.body.innerText.includes('New Milestone')"), 'new milestone modal');
     await setField(page, 'input[placeholder^="e.g. Pilot"]', name);
     await setField(page, 'textarea[placeholder^="Key outcomes"]', description);
-    await setField(page, 'input[type=date]', endDate);
+    // The modal has Planned Start (defaults to today) and Target Completion; set both so end >= start.
+    await setDateInputs(page, [startDate, endDate]);
     await clickText(page, 'Create Milestone');
     await waitFor(() => evalJs(page, `document.body.innerText.includes(${JSON.stringify(name)})`), `milestone ${name}`);
   }
