@@ -86,3 +86,7 @@ packages = ["app"]
 #   uv run uvicorn app.main:app --reload --port 8000
 #   uv run --extra dev pytest tests/ -v
 #   uv run ruff check app/
+
+[tool.uv]
+# Security floors for transitive packages (Dec 2026 advisories); remove once upstream pins catch up.
+constraint-dependencies = ["aiohttp>=3.14.4", "opentelemetry-api>=1.45.2"]
