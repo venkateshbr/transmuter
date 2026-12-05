@@ -51,6 +51,17 @@ DEV_SEED_CONFIRMATION = "seed-enterprise-transformation-dev"
 AUTH_FIXTURE_MARKER_KEY = "transmuter_fixture"
 ORG_FIXTURE_MARKER_KEY = "qa_fixture"
 DEFAULT_FIXTURE_OWNER = "enterprise-transformation-scenario"
+# Same key -> role binding as migration 20260808000004. Dashboards, imports and the
+# financial grid resolve metrics by semantic role, not key, so seeded rows need it.
+SEEDED_METRIC_SEMANTIC_ROLES: dict[str, str] = {
+    "annual_revenue_baseline": "revenue_baseline",
+    "annual_gross_margin_baseline": "gross_profit_baseline",
+    "revenue_uplift": "revenue_uplift",
+    "gm_uplift": "gross_profit_uplift",
+    "cost_savings": "cost_savings",
+    "target_revenue": "target_revenue",
+    "target_gross_margin": "target_gross_profit",
+}
 OPTIONAL_RESET_TABLES = frozenset({"ai_copilot_actions"})
 
 BASELINE_REVENUE = Decimal("20000000")
@@ -474,13 +485,17 @@ def delete_tenant_rows(client: Client, tenant_id: str) -> None:
         "initiative_financial_scope",
         "financial_benefit_lines",
         "financial_cost_lines",
+        # These reference financial_metric_definitions with ON DELETE RESTRICT
+        # (migrations from 2026-08 onward), so they must be removed first.
+        "financial_metric_formula_dependencies",
+        "financial_bridge_metric_memberships",
         "financial_bridge_rows",
+        "financial_config_items",
+        "financial_config_groups",
         "financial_attribute_definitions",
         "financial_cost_categories",
         "financial_metric_definitions",
         "financial_scenarios",
-        "financial_config_items",
-        "financial_config_groups",
         "initiative_business_units",
         "initiative_team",
         "milestone_dependencies",
@@ -957,6 +972,7 @@ def insert_engine_config(
                 "tenant_id": tenant_id,
                 "key": key,
                 "label": label,
+                "semantic_role": SEEDED_METRIC_SEMANTIC_ROLES.get(key),
                 "group_key": group_key,
                 "value_type": value_type,
                 "direction": direction,

@@ -267,10 +267,13 @@ async function runApiChecks(authHeaders) {
   assert((rebaselinePlan.history ?? []).length >= 2, 'ENT-005 should include a seeded rebaseline history');
   assert(rebaselinePlan.current?.version === 2, 'ENT-005 current bankable plan should be version 2');
 
-  return { initiatives, financialInitiative };
+  const portfolioNetRunRate = decimal(initiativePortfolio.totals?.net_run_rate_value);
+  return { initiatives, financialInitiative, portfolioNetRunRate };
 }
 
-async function runBrowserChecks(auth, initiative) {
+async function runBrowserChecks(auth, initiative, portfolioNames, portfolioNetRunRate) {
+  // The UI must show the same reconciled FY28 net run-rate the API reported.
+  const expectedNetRunRate = '$' + Math.round(portfolioNetRunRate).toLocaleString('en-US');
   const userDataDir = await mkdtemp(join(tmpdir(), 'transmuter-annual-baseline-ui-'));
   const chrome = spawn(chromeBin, [
     '--headless=new',
@@ -327,12 +330,18 @@ async function runBrowserChecks(auth, initiative) {
         return true;
       })()
     `);
+    // Annual baselines moved to the workbench's "Baselines & scenarios" sub-tab.
+    await waitFor(
+      () => evalJs(page, `!!document.querySelector('[data-testid="financial-subtab-planning"]')`),
+      'financial configuration planning tab',
+    );
+    await evalJs(page, `document.querySelector('[data-testid="financial-subtab-planning"]').click()`);
     try {
       await waitFor(
         () => evalJs(page, `
           document.body.innerText.toLowerCase().includes('annual baselines')
-          && document.body.innerText.toLowerCase().includes('financial metric engine')
-          && [...document.querySelectorAll('input')].some(input => input.value === String(${baselineYear}))
+          && document.querySelector('input[aria-label="Tenant baseline fiscal year"]')?.value === String(${baselineYear})
+          && !!document.querySelector('button[aria-label="Save tenant annual baselines"]')
         `),
         'admin annual baseline panel',
       );
@@ -357,10 +366,9 @@ async function runBrowserChecks(auth, initiative) {
         (() => {
           const text = document.body.innerText;
           const stageGroups = [...document.querySelectorAll('[data-testid="pipeline-stage-group"]')];
-          return text.includes('Transformation PMO & Benefits Office')
-            && text.includes('Pricing & Discount Optimization')
-            && text.includes('AI Service Desk Automation')
-            && text.includes('10 initiatives across 1 stage')
+          // Names come from the API: the five-tenant fixture gives each tenant its own profile.
+          return ${JSON.stringify(portfolioNames)}.every(name => text.includes(name))
+            && text.includes('${portfolioNames.length} initiatives across 1 stage')
             && stageGroups.length === 1
             && stageGroups[0]?.getAttribute('data-stage-id') === 'executing';
         })()
@@ -457,17 +465,15 @@ async function runBrowserChecks(auth, initiative) {
       await waitFor(
         () => evalJs(page, `
           (() => {
-            const section = document.querySelector('[data-testid="initiative-edit-annual-baseline"]');
-            const text = section?.innerText || '';
-          const lower = text.toLowerCase();
-          return lower.includes('annual baseline')
-            && lower.includes('annual revenue baseline')
-            && lower.includes('annual gross margin baseline')
-            && !lower.includes('revenue uplift')
-            && !lower.includes('cost savings');
+            // 682e48d removed financial inputs from the edit wizard; annual baselines are
+            // edited (and verified above) on the initiative Financials tab instead.
+            const lower = document.body.innerText.toLowerCase();
+            return !document.querySelector('[data-testid="initiative-edit-annual-baseline"]')
+              && lower.includes('financials, kpis, risks, and milestones stay managed from their dedicated tabs')
+              && !lower.includes('annual revenue baseline');
           })()
         `),
-        'initiative edit annual baseline fields',
+        'initiative edit wizard defers financials to dedicated tabs',
       );
     } catch (error) {
       const state = await evalJs(page, `
@@ -490,7 +496,7 @@ async function runBrowserChecks(auth, initiative) {
             && lower.includes('annual revenue baseline')
             && lower.includes('annual gross margin baseline')
             && lower.includes('reconciles')
-            && text.includes('$8,350,000');
+            && text.includes(${JSON.stringify(expectedNetRunRate)});
         })()
       `,
       'initiative portfolio dashboard table',
@@ -535,8 +541,8 @@ async function main() {
     body: JSON.stringify({ email, password }),
   });
   const authHeaders = { Authorization: `Bearer ${auth.access_token}` };
-  const { initiatives, financialInitiative } = await runApiChecks(authHeaders);
-  await runBrowserChecks(auth, financialInitiative);
+  const { initiatives, financialInitiative, portfolioNetRunRate } = await runApiChecks(authHeaders);
+  await runBrowserChecks(auth, financialInitiative, initiatives.items.map(item => item.name), portfolioNetRunRate);
   console.log(
     `Annual baseline enterprise scenario passed: ${initiatives.items.length} initiatives, FY${String(baselineYear).slice(-2)} baseline, FY28 revenue/gross-margin dashboard checks.`,
   );

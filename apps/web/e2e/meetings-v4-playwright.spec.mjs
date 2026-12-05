@@ -55,7 +55,7 @@ async function login(page) {
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in to Transmuter' }).click();
   await page.waitForURL(url => url.pathname === '/dashboard', { timeout: 30_000 });
-  await expect(page.getByRole('heading', { name: /Strategic Yield Dashboard/i })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Operational Dashboard/i })).toBeVisible();
 }
 
 async function selectOptionContaining(select, text) {

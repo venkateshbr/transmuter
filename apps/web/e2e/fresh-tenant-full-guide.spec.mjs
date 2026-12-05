@@ -116,6 +116,33 @@ async function clickRetry(locator) {
   throw lastError;
 }
 
+const STRIPE_FRAME_TIMEOUT_MS = 30_000;
+
+async function stripeFrameWith(page, textboxName) {
+  const deadline = Date.now() + STRIPE_FRAME_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    for (const frame of page.frames()) {
+      if (
+        await frame
+          .getByRole('textbox', { name: textboxName })
+          .count()
+          .catch(() => 0)
+      )
+        return frame;
+    }
+    await page.waitForTimeout(500);
+  }
+  throw new Error(`Stripe Checkout field "${textboxName}" not found in any frame`);
+}
+
+async function subscribeButton(page, checkoutFrame) {
+  // Prefer the button inside the checkout frame; fall back to the top-level page.
+  // Exact label only: a looser match hits Stripe's "Pay securely with Link" button.
+  const name = /^(Subscribe|Pay)$/i;
+  const inFrame = checkoutFrame.getByRole('button', { name });
+  return (await inFrame.count()) ? inFrame.first() : page.getByRole('button', { name }).first();
+}
+
 async function checkout(page) {
   await page.goto(`${baseUrl}/get-started`, { waitUntil: 'domcontentloaded' });
   await page.getByLabel('Organization name').fill(tenantName);
@@ -128,14 +155,17 @@ async function checkout(page) {
   await page.getByLabel('Billing interval').selectOption('month');
   await page.getByRole('button', { name: 'Continue to Stripe Checkout' }).click();
   await page.waitForURL((url) => url.hostname.includes('stripe.com'), { timeout: 30_000 });
-  await page.locator('input[name="cardNumber"]').fill('4242424242424242');
-  await page.locator('input[name="cardExpiry"]').fill('1230');
-  await page.locator('input[name="cardCvc"]').fill('123');
-  if (await page.locator('input[name="billingName"]').count())
-    await page.locator('input[name="billingName"]').fill('Acme QA');
-  if (await page.locator('input[name="billingPostalCode"]').count())
-    await page.locator('input[name="billingPostalCode"]').fill('94107');
-  await page.getByRole('button', { name: /Subscribe|Pay/i }).click();
+  // Stripe Checkout now renders the payment form inside an iframe; locate fields by
+  // accessible name in whichever frame hosts them.
+  const checkoutFrame = await stripeFrameWith(page, 'Card number');
+  await checkoutFrame.getByRole('textbox', { name: 'Card number' }).fill('4242424242424242');
+  await checkoutFrame.getByRole('textbox', { name: /Expiration/ }).fill('1230');
+  await checkoutFrame.getByRole('textbox', { name: /Security code|CVC/ }).fill('123');
+  const nameOnCard = checkoutFrame.getByRole('textbox', { name: 'Name on card' });
+  if (await nameOnCard.count()) await nameOnCard.fill('Acme QA');
+  const postalCode = checkoutFrame.getByRole('textbox', { name: /ZIP|Postal/i });
+  if (await postalCode.count()) await postalCode.fill('94107');
+  await (await subscribeButton(page, checkoutFrame)).click();
   await page.waitForURL(
     (url) => url.origin === new URL(baseUrl).origin && url.pathname === '/subscription/success',
     { timeout: 90_000 },
@@ -156,10 +186,12 @@ async function cleanup(browser) {
     const button = page.getByRole('button', { name: `Delete tenant ${tenantName}` });
     if (!(await button.count())) return false;
     await button.click();
-    await page.getByLabel('Tenant deletion confirmation slug').fill(tenantSlug);
-    await page.getByRole('button', { name: 'Delete tenant', exact: true }).click();
-    await expect(page.locator('body')).toContainText('Tenant deleted.', { timeout: 60_000 });
-    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    // Scope to the confirmation dialog: the tenant table has its own delete buttons.
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Tenant deletion confirmation slug').fill(tenantSlug);
+    await dialog.getByRole('button', { name: 'Delete tenant', exact: true }).click();
+    await expect(dialog).toContainText('Tenant deleted.', { timeout: 60_000 });
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(page.getByRole('button', { name: `Delete tenant ${tenantName}` })).toHaveCount(0);
     return true;
   } finally {
@@ -235,13 +267,22 @@ test('fresh-tenant ACME full setup guide browser acceptance', async ({ page, bro
         await createAdminItem(page, 'New tag name', 'Create tag', name);
       await page.getByRole('button', { name: 'Open Financial Configuration admin tab' }).click();
       const financialWorkbench = page.getByTestId('financial-configuration-workbench');
-      await expect(financialWorkbench).toContainText('10 metrics · 6 bridge rows');
+      // The default metric catalog is data-driven and grows between releases, so read
+      // the provisioned count from the header and check the Metrics tab agrees with it.
+      await expect(financialWorkbench).toContainText(/\d+ metrics · 6 bridge rows/);
+      const provisionedMetricCount = Number(
+        // textContent, not innerText: the header is CSS-uppercased.
+        (await financialWorkbench.textContent()).match(/(\d+) metrics · 6 bridge rows/)[1],
+      );
+      expect(provisionedMetricCount).toBeGreaterThanOrEqual(10);
       await page.getByLabel('Reporting currency').fill('USD');
       await page.getByLabel('Fiscal year start month').selectOption({ label: 'January' });
       await page.getByLabel('Save reporting settings').click();
       await expect(financialWorkbench).toContainText('Financial settings saved.');
       await page.getByTestId('financial-subtab-metrics').click();
-      await expect(page.getByRole('button', { name: /Edit metric / })).toHaveCount(10);
+      await expect(page.getByRole('button', { name: /Edit metric / })).toHaveCount(
+        provisionedMetricCount,
+      );
       await expect(page.getByLabel('Metric formula key')).not.toHaveValue('');
       await page.getByTestId('financial-subtab-taxonomy').click();
       await expect(page.getByLabel('Cost category label')).toHaveCount(8);
@@ -250,7 +291,7 @@ test('fresh-tenant ACME full setup guide browser acceptance', async ({ page, bro
       await page.getByLabel('Tenant baseline fiscal year').fill('2026');
       await page.getByLabel('Tenant annual baseline for Annual Revenue Baseline').fill('20000000');
       await page
-        .getByLabel('Tenant annual baseline for Annual Gross Margin Baseline')
+        .getByLabel('Tenant annual baseline for Annual Gross Profit Baseline')
         .fill('9000000');
       await page.getByLabel('Save tenant annual baselines').click();
       await openRoute(page, '/admin');
@@ -267,7 +308,16 @@ test('fresh-tenant ACME full setup guide browser acceptance', async ({ page, bro
 
     await scenario('Five stage gates, criteria, plan governance, and dashboard menu', async () => {
       await openRoute(page, '/admin');
+      // The tab loads stage gates asynchronously and replaces the list when the response
+      // lands; adding a draft gate before then lets the late response wipe it out.
+      const stageGatesLoaded = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === '/api/admin/governance/stage-gates' &&
+          response.request().method() === 'GET',
+      );
       await page.getByRole('button', { name: 'Open Governance Engine admin tab' }).click();
+      await stageGatesLoaded;
+      await settle(page);
       const gates = [
         [1, 'Opportunity qualified', 'identified', 'scoping'],
         [2, 'Business case approved', 'scoping', 'approved'],
@@ -496,8 +546,8 @@ test('fresh-tenant ACME full setup guide browser acceptance', async ({ page, bro
         await openRoute(page, `${path}/financial-scope`);
         for (const label of [
           'Annual Revenue Baseline',
-          'Annual Gross Margin Baseline',
-          'Gross Margin Uplift',
+          'Annual Gross Profit Baseline',
+          'Gross Profit Uplift',
           'Cost Savings',
         ]) {
           const toggle = page
@@ -525,12 +575,19 @@ test('fresh-tenant ACME full setup guide browser acceptance', async ({ page, bro
         await page.getByRole('button', { name: 'Financials', exact: true }).click();
         await financialLoad;
         await settle(page);
-        await page.getByLabel('Initiative baseline fiscal year').fill('2026');
-        await page.getByLabel('Initiative baseline Annual Revenue Baseline').fill('2000000');
-        await page.getByLabel('Initiative baseline Annual Gross Margin Baseline').fill('900000');
-        await page.getByLabel('Save initiative annual baseline').click();
+        // A late baseline sync can reset the draft after the first fill, so refill until
+        // the form holds every value and the save button is enabled.
+        const saveBaseline = page.getByLabel('Save initiative annual baseline');
+        await expect(async () => {
+          await page.getByLabel('Initiative baseline Annual Revenue Baseline').fill('2000000');
+          await page.getByLabel('Initiative baseline Annual Gross Profit Baseline').fill('900000');
+          await page.getByLabel('Initiative baseline fiscal year').fill('2026');
+          await expect(page.getByLabel('Initiative baseline fiscal year')).toHaveValue('2026');
+          await expect(saveBaseline).toBeEnabled({ timeout: 2_000 });
+        }).toPass({ timeout: 30_000 });
+        await saveBaseline.click();
         await expect(page.getByText('Initiative annual baseline saved.')).toBeVisible();
-        await selectContaining(page.getByLabel('Benefit line metric'), 'Gross Margin Uplift');
+        await selectContaining(page.getByLabel('Benefit line metric'), 'Gross Profit Uplift');
         await page.getByLabel('Benefit line name').fill('PMO delivery acceleration value');
         await page.getByLabel('Benefit line confidence').fill('80');
         await page.getByLabel('Benefit line phasing mode').selectOption('spread');
@@ -590,10 +647,16 @@ test('fresh-tenant ACME full setup guide browser acceptance', async ({ page, bro
           await expect
             .poll(async () => await checklist.count(), { timeout: 30_000 })
             .toBeGreaterThan(0);
-          for (let i = 0; i < (await checklist.count()); i += 1)
-            if (!(await checklist.nth(i).isChecked()))
-              await checklist.nth(i).check({ force: true });
-          await page.getByRole('button', { name: 'Submit for Approval' }).click();
+          // The next gate's checklist re-renders after the previous approval; keep ticking
+          // until every criterion holds and Submit is enabled.
+          const submitForApproval = page.getByRole('button', { name: 'Submit for Approval' });
+          await expect(async () => {
+            for (let i = 0; i < (await checklist.count()); i += 1)
+              if (!(await checklist.nth(i).isChecked()))
+                await checklist.nth(i).check({ force: true });
+            await expect(submitForApproval).toBeEnabled({ timeout: 2_000 });
+          }).toPass({ timeout: 30_000 });
+          await submitForApproval.click();
           await expect(page.getByText('Pending Approval')).toBeVisible();
           await page
             .getByPlaceholder('Review comments or requirements...')
@@ -654,7 +717,7 @@ test('fresh-tenant ACME full setup guide browser acceptance', async ({ page, bro
 
     await scenario('Full demo route and new-function inventory', async () => {
       const routes = [
-        ['/dashboard', /Strategic Yield Dashboard/i],
+        ['/dashboard', /Operational Dashboard/i],
         ['/initiatives/pipeline', /10 initiatives/i],
         ['/initiatives/matrix', /Matrix/i],
         ['/financials', /Financial/i],
@@ -669,7 +732,7 @@ test('fresh-tenant ACME full setup guide browser acceptance', async ({ page, bro
         ['/progress/action-items', /Action Items/i],
         ['/progress/status-updates', /Status Updates/i],
         ['/pmo/governance', /Governance/i],
-        ['/pmo/kpis', /KPI/i],
+        ['/pmo/kpis', /Performance Engine/i],
         ['/pmo/risks', /Risk/i],
         ['/pmo/ai-insights', /AI|Insight/i],
         ['/reports/control-tower', /Control Tower/i],
