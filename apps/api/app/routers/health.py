@@ -10,6 +10,7 @@ router = APIRouter(tags=["health"])
 class HealthResponse(BaseModel):
     status: str
     version: str
+    commit: str
     ai_enabled: bool
 
 
@@ -18,6 +19,7 @@ async def health() -> HealthResponse:
     return HealthResponse(
         status="ok",
         version=settings.version,
+        commit=settings.transmuter_build_commit,
         ai_enabled=settings.ai_enabled,
     )
 

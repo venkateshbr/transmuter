@@ -168,7 +168,8 @@ fi
 "${SCRIPT_DIR}/deploy-dev.sh"
 
 if [[ "${SKIP_VALIDATE}" != "1" ]]; then
-  "${SCRIPT_DIR}/validate-dev.sh"
+  EXPECTED_COMMIT="$(git -C "${SCRIPT_DIR}" rev-parse --verify "${HOSTINGER_DEPLOY_REF:-HEAD}^{commit}")" \
+    "${SCRIPT_DIR}/validate-dev.sh"
 fi
 
 echo "Dev deployment command completed."

@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "${SCRIPT_DIR}/env-control.sh"
+
 DEV_LOCAL_BASE_URL="${DEV_LOCAL_BASE_URL:-http://127.0.0.1:4302}"
 DEV_PUBLIC_BASE_URL="${DEV_PUBLIC_BASE_URL:-https://transmuter-dev.ishirock.tech}"
 VALIDATE_LOCAL="${VALIDATE_LOCAL:-0}"
@@ -36,5 +39,14 @@ fi
 echo "Validating dev publicly at ${DEV_PUBLIC_BASE_URL}."
 check_url "${DEV_PUBLIC_BASE_URL}/health"
 check_url "${DEV_PUBLIC_BASE_URL}/api/health"
+
+# EXPECTED_COMMIT is set by the deploy wrappers. Without it this script only
+# proves that something healthy is answering, not which release it is.
+if [[ -n "${EXPECTED_COMMIT:-}" ]]; then
+  echo "Waiting for dev to report commit ${EXPECTED_COMMIT}."
+  wait_for_deployed_commit "${DEV_PUBLIC_BASE_URL}" "${EXPECTED_COMMIT}" "$([[ "${ALLOW_INSECURE_TLS:-0}" == "1" ]] && echo insecure || true)"
+else
+  echo "EXPECTED_COMMIT is not set; skipped the deployed commit check." >&2
+fi
 
 echo "Dev validation passed."

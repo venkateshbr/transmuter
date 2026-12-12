@@ -176,7 +176,7 @@ def main() -> None:
         mkdir /tmp/source
         curl -fsSL --retry 2 "$$SOURCE_URL" | tar -xz --strip-components=1 -C /tmp/source
         cd /tmp/source
-        docker build --label org.opencontainers.image.revision={commit} -t transmuter-api:hostinger-dev-{commit[:12]} -f apps/api/Dockerfile.prod .
+        docker build --build-arg TRANSMUTER_GIT_SHA={commit} --label org.opencontainers.image.revision={commit} -t transmuter-api:hostinger-dev-{commit[:12]} -f apps/api/Dockerfile.prod .
         docker build --label org.opencontainers.image.revision={commit} -t transmuter-web:hostinger-dev-{commit[:12]} -f apps/web/Dockerfile apps/web
         echo {marker}
 """
