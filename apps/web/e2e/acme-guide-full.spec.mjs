@@ -288,9 +288,23 @@ test('ACME transformation-office client demo guide in one headed browser session
         await expect(page.getByLabel('Metric formula key')).not.toHaveValue('');
         await expect(page.getByLabel('Metric formula key')).toBeDisabled();
         await page.getByTestId('financial-subtab-taxonomy').click();
-        await expect(page.locator('input[aria-label="Cost category label"]')).toHaveCount(8);
-        expect(await inputValues(page.getByLabel('Cost category label'))).toEqual(
-          expect.arrayContaining(['Software / Licenses', 'People Support']),
+        // real-ui-acceptance.mjs leaves deactivated "UI Acceptance Category <timestamp>"
+        // rows behind on the shared dev tenant; they are not part of the ACME taxonomy.
+        const acmeCostCategories = async () =>
+          (await inputValues(page.locator('input[aria-label="Cost category label"]')))
+            .filter((label) => !/^UI Acceptance Category \d+$/.test(label))
+            .sort();
+        await expect.poll(acmeCostCategories).toEqual(
+          [
+            'Implementation / Project Cost',
+            'Technology / Tooling',
+            'External Consultants',
+            'Training / Change Management',
+            'Software / Licenses',
+            'Support / Maintenance',
+            'People Support',
+            'Other',
+          ].sort(),
         );
       },
     );
