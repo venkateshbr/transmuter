@@ -180,3 +180,48 @@ assert_offline_hostinger_controls() {
   [[ "${HOSTINGER_STOP_PROJECTS:-}" == "${expected_stop_projects}" ]] || return 1
   [[ "${TRANSMUTER_COMPOSE_PROJECT:-}" == "${expected_compose_project}" ]] || return 1
 }
+
+# Print the commit an environment's API reports on /api/health. Prints nothing
+# when the endpoint is unreachable or the running image predates the field.
+# Pass "insecure" as the second argument only for the dev TLS workaround.
+read_deployed_commit() {
+  local base_url="$1"
+  local tls_mode="${2:-}"
+  local curl_args=(-fsS --max-time 20)
+
+  if [[ "${tls_mode}" == "insecure" ]]; then
+    curl_args+=(-k)
+  fi
+  curl "${curl_args[@]}" "${base_url}/api/health" 2>/dev/null \
+    | jq -r '.commit // ""' 2>/dev/null || true
+}
+
+# Poll until the environment reports the expected full commit SHA. A healthy but
+# older container keeps answering during a rollout, so health alone proves nothing.
+wait_for_deployed_commit() {
+  local base_url="$1"
+  local expected_commit="$2"
+  local tls_mode="${3:-}"
+  local attempts="${COMMIT_CHECK_ATTEMPTS:-30}"
+  local delay="${COMMIT_CHECK_DELAY:-10}"
+  local i reported_commit=""
+
+  if [[ ! "${expected_commit}" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "Expected commit must be a full 40-character SHA; got '${expected_commit}'." >&2
+    return 1
+  fi
+  for ((i = 1; i <= attempts; i++)); do
+    reported_commit="$(read_deployed_commit "${base_url}" "${tls_mode}")"
+    if [[ "${reported_commit}" == "${expected_commit}" ]]; then
+      echo "${base_url} is running ${expected_commit}."
+      return 0
+    fi
+    if (( i < attempts )); then
+      sleep "${delay}"
+    fi
+  done
+  echo "Deployed commit check failed after ${attempts} attempts: ${base_url}" >&2
+  echo "  expected: ${expected_commit}" >&2
+  echo "  reported: ${reported_commit:-<none>}" >&2
+  return 1
+}

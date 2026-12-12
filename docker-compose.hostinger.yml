@@ -81,6 +81,8 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile.prod
+      args:
+        TRANSMUTER_GIT_SHA: ${TRANSMUTER_GIT_SHA:-unknown}
     image: ${TRANSMUTER_API_IMAGE:-transmuter-api:hostinger}
     environment:
       <<: *api-environment
@@ -101,6 +103,8 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile.prod
+      args:
+        TRANSMUTER_GIT_SHA: ${TRANSMUTER_GIT_SHA:-unknown}
     image: ${TRANSMUTER_API_IMAGE:-transmuter-api:hostinger}
     profiles:
       - worker

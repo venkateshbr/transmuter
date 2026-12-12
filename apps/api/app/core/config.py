@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     # App
     app_name: str = "Transmuter API"
     version: str = "0.1.0"
+    # Git commit the image was built from; baked in by apps/api/Dockerfile.prod.
+    transmuter_build_commit: str = "unknown"
     debug: bool = False
 
     # Supabase

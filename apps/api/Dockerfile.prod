@@ -19,6 +19,11 @@ COPY domain_packs/ ./domain_packs/
 COPY docs/team/TENANT_ONBOARDING_USER_GUIDE.md ./docs/team/TENANT_ONBOARDING_USER_GUIDE.md
 COPY docs/user-guides/ ./docs/user-guides/
 
+# Baked at build time so /health reports the source the image was built from.
+# Kept after the COPY layers so a new commit does not invalidate the dependency cache.
+ARG TRANSMUTER_GIT_SHA=unknown
+ENV TRANSMUTER_BUILD_COMMIT=${TRANSMUTER_GIT_SHA}
+
 EXPOSE 8001
 
 CMD ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001", "--no-access-log"]

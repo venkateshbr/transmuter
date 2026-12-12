@@ -281,6 +281,19 @@ if [[ -z "${remote_environment}" ]]; then
   exit 1
 fi
 
+# Pass the deployed commit as a compose build argument so the API image bakes it
+# in and /health reports it. Validation compares that value with this commit, so
+# a stale or reused image cannot pass as the new release.
+if ! deploy_sha="$(git rev-parse --verify --quiet "${HOSTINGER_DEPLOY_REF}^{commit}")"; then
+  echo "HOSTINGER_DEPLOY_REF does not resolve to a local commit: ${HOSTINGER_DEPLOY_REF}" >&2
+  exit 1
+fi
+remote_environment="$(
+  printf '%s\n' "${remote_environment}" \
+    | grep -v -E '^[[:space:]]*(export[[:space:]]+)?TRANSMUTER_GIT_SHA=' || true
+)"
+remote_environment="${remote_environment}"$'\n'"TRANSMUTER_GIT_SHA=${deploy_sha}"
+
 request_body="$(
   jq -n \
     --arg project_name "${HOSTINGER_PROJECT_NAME}" \

@@ -75,6 +75,25 @@ fi
 
 current_branch="$(git branch --show-current)"
 current_commit="$(git rev-parse --short HEAD)"
+promote_sha="$(git rev-parse HEAD)"
+
+# Promotion means "the release dev is running". Refuse anything else, before any
+# production project is stopped or any schema file is applied.
+DEV_PUBLIC_BASE_URL="${DEV_PUBLIC_BASE_URL:-https://transmuter-dev.ishirock.tech}"
+dev_commit="$(read_deployed_commit "${DEV_PUBLIC_BASE_URL}")"
+if [[ ! "${dev_commit}" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "Refusing to promote: ${DEV_PUBLIC_BASE_URL} does not report a deployed commit." >&2
+  echo "Deploy this commit to dev with deploy-change-to-dev.sh first." >&2
+  exit 1
+fi
+if [[ "${dev_commit}" != "${promote_sha}" ]]; then
+  echo "Refusing to promote: this checkout is not the commit deployed to dev." >&2
+  echo "  checkout: ${promote_sha}" >&2
+  echo "  dev:      ${dev_commit}" >&2
+  echo "Check out ${dev_commit}, or deploy ${current_commit} to dev first." >&2
+  exit 1
+fi
+
 echo "Promoting ${current_branch}@${current_commit} to production Hostinger stack."
 if [[ "${OFFLINE_SCHEMA}" == "1" ]]; then
   reject_offline_hostinger_control_overrides
@@ -164,7 +183,7 @@ fi
 "${SCRIPT_DIR}/deploy-prod.sh"
 
 if [[ "${SKIP_VALIDATE}" != "1" ]]; then
-  "${SCRIPT_DIR}/validate-prod.sh"
+  EXPECTED_COMMIT="${promote_sha}" "${SCRIPT_DIR}/validate-prod.sh"
 fi
 
 echo "Production promotion command completed."

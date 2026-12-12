@@ -223,6 +223,11 @@ Promotion rule:
 - Promote to production only after review/merge and explicit approval. Promotion
   applies any supplied schema SQL to production schema `transmuter`, deploys the
   production containers, and validates production health checks.
+- Both wrappers verify the deployed commit, not only health: the API reports its
+  build commit on `/api/health`, and validation waits for it to equal the
+  deployed SHA. Promotion refuses any checkout that is not the commit dev
+  currently reports. Details: `infra/hostinger/README.md`, "Deployed commit
+  verification".
 - Production promotion command for code-only changes:
 
 ```bash

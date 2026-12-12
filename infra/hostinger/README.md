@@ -209,6 +209,25 @@ Validate dev:
 ./infra/hostinger/validate-dev.sh
 ```
 
+Run on its own, `validate-dev.sh` checks health only. To also prove which release
+is live, pass the full SHA: `EXPECTED_COMMIT=<full-sha> ./infra/hostinger/validate-dev.sh`.
+
+### Deployed commit verification
+
+The API image bakes in the commit it was built from (`TRANSMUTER_GIT_SHA` build
+argument, sent by `deploy-remote.sh`) and reports it as `commit` on
+`/api/health`. `deploy-change-to-dev.sh` and `promote-dev-to-prod.sh` wait until
+the environment reports the deployed commit, so a healthy older container or a
+reused stale image fails validation instead of passing it. Tune the wait with
+`COMMIT_CHECK_ATTEMPTS` (default 30) and `COMMIT_CHECK_DELAY` seconds (default 10).
+
+`promote-dev-to-prod.sh` also refuses to run unless the checked-out commit is the
+commit dev currently reports. The first promotion after this change therefore
+needs dev redeployed once, so that dev reports a commit at all. Deploying a ref
+older than this change through `HOSTINGER_DEPLOY_REF` fails the commit check,
+because that image has no `commit` field; use `--skip-validate` and verify by
+hand in that case.
+
 Promote to production only after the branch is reviewed, merged, and pulled to
 the approved production commit:
 
